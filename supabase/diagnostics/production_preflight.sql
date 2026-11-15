@@ -3,6 +3,27 @@
 -- run manually in the intended Supabase project's SQL Editor.
 -- Missing relations appear as absent rows/false flags rather than being created.
 
+-- PGRST205 focus: a missing public.profiles relation or required API column
+-- can explain the error. This checks PostgreSQL's catalog, not PostgREST's
+-- in-memory schema cache or the project's exposed-schema configuration.
+with required(column_name) as (
+  values
+    ('id'), ('full_name'), ('avatar_path'), ('role'), ('locale'), ('theme'),
+    ('notification_preferences'), ('created_at'), ('updated_at'), ('last_activity_at')
+)
+select pg_catalog.to_regclass('public.profiles') as profiles_relation,
+       count(c.column_name) = (select count(*) from required) as all_profile_columns_present,
+       coalesce(
+         pg_catalog.array_agg(r.column_name order by r.column_name)
+           filter (where c.column_name is null),
+         array[]::text[]
+       ) as missing_profile_columns
+from required r
+left join information_schema.columns c
+  on c.table_schema = 'public'
+ and c.table_name = 'profiles'
+ and c.column_name = r.column_name;
+
 -- 1. Relation existence, including migration history and Supabase Storage.
 with expected(rel) as (
   values
@@ -31,7 +52,8 @@ from expected
 order by rel;
 
 -- 2. Actual columns and types. Compare the four pre-existing AI tables with
--- every column referenced by 00000/0100 before applying either migration.
+-- migrations only for separately authorized AI work. This profile repair must
+-- not apply 00000/0100 or change the existing AI tables.
 select table_schema, table_name, ordinal_position, column_name, data_type,
        udt_name, is_nullable, column_default, is_identity
 from information_schema.columns

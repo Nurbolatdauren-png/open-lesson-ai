@@ -292,9 +292,16 @@ function AdminContent() {
     try {
       const response = await fetch("/api/ai/status", { method: "POST" });
       const result: unknown = await response.json();
-      const message = result && typeof result === "object" && "message" in result && typeof result.message === "string"
+      const models = result && typeof result === "object" && "availableModels" in result &&
+        Array.isArray(result.availableModels)
+        ? result.availableModels.filter((model): model is string => typeof model === "string")
+        : [];
+      const baseMessage = result && typeof result === "object" && "message" in result && typeof result.message === "string"
         ? result.message
         : errorText(result, "AI API байланысын тексеру мүмкін болмады.");
+      const message = models.length > 0
+        ? `${baseMessage} Қолжетімді модельдер: ${models.join(", ")}`
+        : baseMessage;
       setConnectionMessage(message);
       if (!response.ok) throw new Error(message);
     } catch (error) {

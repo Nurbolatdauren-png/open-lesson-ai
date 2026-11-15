@@ -9,7 +9,7 @@ export type AiMessage = {
 
 const providerSchema = z.enum(["openai", "anthropic"]);
 const defaultOpenAiBaseUrl = "https://api.lareper.store/v1";
-const defaultOpenAiModel = "deepseek-v4-flash";
+const defaultOpenAiModel = "deepseek-v4-pro";
 const requestTimeoutMs = 120_000;
 const maxGeneratedImageBase64Length = Math.ceil((10 * 1024 * 1024) / 3) * 4;
 
@@ -51,6 +51,10 @@ function getBaseUrl(selectedProvider: AiProvider) {
   }
   if (url.protocol !== "https:" || url.hostname !== "api.lareper.store" || url.username || url.password || url.search || url.hash) {
     throw new LareperConfigurationError("Lareper API үшін ресми https://api.lareper.store мекенжайын пайдаланыңыз.");
+  }
+  const path = url.pathname.replace(/\/+$/, "");
+  if (selectedProvider === "openai" && path !== "/v1") {
+    throw new LareperConfigurationError("OpenAI-compatible Lareper API үшін OPENAI_BASE_URL=https://api.lareper.store/v1 орнатыңыз.");
   }
   return url.toString().replace(/\/+$/, "");
 }

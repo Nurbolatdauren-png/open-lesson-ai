@@ -3,6 +3,26 @@
 -- These checks report actual catalog/data state; they do not create test users
 -- or change profiles, roles, policies, grants, or migration history.
 
+-- PGRST205 focus: confirms the PostgreSQL relation and columns exist.
+-- It cannot inspect PostgREST's in-memory cache or exposed-schema settings.
+with required(column_name) as (
+  values
+    ('id'), ('full_name'), ('avatar_path'), ('role'), ('locale'), ('theme'),
+    ('notification_preferences'), ('created_at'), ('updated_at'), ('last_activity_at')
+)
+select pg_catalog.to_regclass('public.profiles') as profiles_relation,
+       count(c.column_name) = (select count(*) from required) as all_profile_columns_present,
+       coalesce(
+         pg_catalog.array_agg(r.column_name order by r.column_name)
+           filter (where c.column_name is null),
+         array[]::text[]
+       ) as missing_profile_columns
+from required r
+left join information_schema.columns c
+  on c.table_schema = 'public'
+ and c.table_name = 'profiles'
+ and c.column_name = r.column_name;
+
 -- 1. Expected relations should exist after the complete migration sequence.
 with expected(rel) as (
   values

@@ -20,7 +20,7 @@ server-only; never add `NEXT_PUBLIC_` to a secret.
 | `AI_PROVIDER` | Yes for AI | `openai` or `anthropic` |
 | `OPENAI_API_KEY` | For `AI_PROVIDER=openai` | Server-only Lareper credential |
 | `OPENAI_BASE_URL` | For `AI_PROVIDER=openai` | `https://api.lareper.store/v1` |
-| `OPENAI_MODEL` | For `AI_PROVIDER=openai` | Configured model; verify access through authenticated `/models` |
+| `OPENAI_MODEL` | For `AI_PROVIDER=openai` | `deepseek-v4-pro` by default; verify access through authenticated `/models` |
 | `ANTHROPIC_API_KEY` | For `AI_PROVIDER=anthropic` | Server-only Lareper credential |
 | `ANTHROPIC_BASE_URL` | For `AI_PROVIDER=anthropic` | `https://api.lareper.store` |
 | `ANTHROPIC_MODEL` | For `AI_PROVIDER=anthropic` | Seller-confirmed model identifier |

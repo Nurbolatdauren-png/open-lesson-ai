@@ -112,6 +112,7 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [checkingAi, setCheckingAi] = useState(false);
   const [aiCheckMessage, setAiCheckMessage] = useState("");
+  const [aiAvailableModels, setAiAvailableModels] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
 
@@ -321,10 +322,15 @@ export default function SettingsPage() {
   async function checkAiConnection() {
     setCheckingAi(true);
     setAiCheckMessage("");
+    setAiAvailableModels([]);
     try {
       const response = await fetch("/api/ai/status", { method: "POST" });
       const result = await readApiResponse(response);
       if (!result || typeof result !== "object") throw new Error("Серверден жарамсыз тексеру жауабы алынды.");
+      const availableModels = isRecord(result) && Array.isArray(result.availableModels)
+        ? result.availableModels.filter((model): model is string => typeof model === "string")
+        : [];
+      setAiAvailableModels(availableModels);
       const message = "message" in result && typeof result.message === "string"
         ? result.message
         : "error" in result && typeof result.error === "string"
@@ -445,6 +451,7 @@ export default function SettingsPage() {
             <p className="max-w-3xl text-sm leading-6 text-slate-500">AI сұраулары серверден Lareper API-ге жіберіледі. Құпия кілттер браузерге берілмейді. Қолданба деректері мен аккаунт қауіпсіздігі Supabase және Row Level Security арқылы басқарылады.</p>
             <button type="button" onClick={() => void checkAiConnection()} disabled={checkingAi} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">{checkingAi ? <LoaderCircle size={16} className="animate-spin" /> : <Wifi size={16} />}{checkingAi ? "API тексеріліп жатыр..." : "Lareper API-ді тексеру"}</button>
             {aiCheckMessage && <p role="status" className="text-sm leading-6 text-slate-600">{aiCheckMessage}</p>}
+            {aiAvailableModels.length > 0 && <div className="max-h-40 overflow-y-auto rounded-xl bg-slate-50 p-3"><p className="mb-2 text-xs font-semibold text-slate-600">Lareper ұсынған модельдер:</p><ul className="space-y-1">{aiAvailableModels.map((model) => <li key={model} className="break-all text-xs text-slate-500">{model}</li>)}</ul></div>}
             <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500"><Shield size={15} className="mt-0.5 shrink-0" />API кілтін тек сервердегі environment variables бөлімінде сақтаңыз.</div>
           </section>
         </>

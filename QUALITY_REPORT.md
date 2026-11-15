@@ -8,7 +8,7 @@
 - `/settings` includes a teacher-authenticated connection check. It fetches `/models` and verifies the configured model ID without exposing the key to the browser.
 - Lareper's official documentation specifies the canonical API host `https://api.lareper.store/v1` (and `https://api.lareper.store` for Anthropic-compatible clients), overriding the original host in the request.
 - Lareper's docs show `deepseek-v4.1-flash`, `deepseek-v4-pro`, and `glm-5.3` as model identifiers/examples. Unauthenticated `https://api.lareper.store/v1/models` returned HTTP 401. Authenticated model availability remains unverified; the locally configured credential was not sent to the vendor during these checks.
-- The configured text model is `deepseek-v4-flash`, as requested. The seller's public quick-start documents `deepseek-v4.1-flash` instead; availability of the requested ID must be confirmed against the authenticated `/models` response.
+- The configured text model is `deepseek-v4-pro`. Its availability for the configured credential must be confirmed against the authenticated `/models` response; no live authenticated check was performed.
 - Image generation is disabled unless `OPENAI_IMAGE_MODEL` is configured. Lareper's image endpoint and any supported image model were not verified, so it must not be represented as operational yet.
 - Lareper's public docs direct customers to the seller's “Мой баланс” window; no public balance API endpoint is documented, so this app does not display a fabricated balance.
 - `.env.local` uses the official Lareper host and requested model. An OpenAI-compatible API key is present locally, but its validity and rotation status have not been verified. No key was sent in tool requests.

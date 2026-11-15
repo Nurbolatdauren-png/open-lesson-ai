@@ -10,7 +10,7 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-`.env.local` файлын Supabase URL, Publishable Key, серверге ғана арналған Service Role Key және Lareper кілтімен толтырыңыз. OpenAI-compatible режимі үшін `AI_PROVIDER=openai`, `OPENAI_API_KEY`, ресми `OPENAI_BASE_URL=https://api.lareper.store/v1` және `OPENAI_MODEL` қолданыңыз. Бұл жоба `deepseek-v4-flash`-ийг анхдагч болгож тохируулна; Lareper-ийн нийтэд нээлттэй зааварт `deepseek-v4.1-flash`, `deepseek-v4-pro`, `glm-5.3` жишээ болгон дурдагдсан. Сонгосон model ID-г өз кілтіңізбен `/models` тексеріңіз.
+`.env.local` файлын Supabase URL, Publishable Key, серверге ғана арналған Service Role Key және Lareper кілтімен толтырыңыз. OpenAI-compatible режимі үшін `AI_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_BASE_URL=https://api.lareper.store/v1` және `OPENAI_MODEL=deepseek-v4-pro` қолданыңыз. Settings бетіндегі Lareper тексеруі аутентификацияланған `/models` тізімінен модельдің қолжетімділігін растайды. API кілтін тек сервер environment variable ретінде сақтаңыз.
 
 Anthropic-compatible режимі үшін `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL=https://api.lareper.store` және сатушы растаған `ANTHROPIC_MODEL` қажет. Lareper нұсқаулығында Anthropic-compatible Messages API мысалы ретінде `deepseek-v4.1-flash` берілген; нақты кілтке қолжетімділігін тексеріңіз. API кілттерін ешқашан `NEXT_PUBLIC_` префиксімен бермеңіз.
 
