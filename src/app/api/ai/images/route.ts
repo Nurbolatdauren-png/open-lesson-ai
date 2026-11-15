@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getGeminiClient, GEMINI_IMAGE_MODEL } from "@/lib/ai/gemini";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
+import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({
@@ -48,7 +49,11 @@ async function signedAsset(
   const { data, error } = await supabase.storage
     .from(imageBucket)
     .createSignedUrl(asset.storage_path, 60 * 60);
-  if (error || !data?.signedUrl) throw new ApiError("Сақталған суретке уақытша сілтеме жасау мүмкін болмады.", 503);
+  if (error) {
+    logSafeError("Supabase generated image signed URL failed", error);
+    throw new ApiError(supabaseFailureMessage(error, "Сақталған суретке уақытша сілтеме жасау мүмкін болмады."), 503);
+  }
+  if (!data?.signedUrl) throw new ApiError("Сақталған суретке уақытша сілтеме берілмеді.", 503);
   return { ...asset, url: data.signedUrl };
 }
 
@@ -63,7 +68,10 @@ export async function GET() {
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);
-    if (error) throw new ApiError("Сақталған суреттер тізімін алу мүмкін болмады.", 503);
+    if (error) {
+      logSafeError("Supabase generated_assets select failed", error);
+      throw new ApiError(supabaseFailureMessage(error, "Сақталған суреттер тізімін алу мүмкін болмады."), 503);
+    }
     const assets = await Promise.all((data || []).map((asset) => signedAsset(supabase, asset)));
     return Response.json({ assets });
   } catch (error) {
@@ -93,18 +101,19 @@ export async function POST(request: Request) {
     const usage = await startAiUsage(supabase, user.id, GEMINI_IMAGE_MODEL, "image_generation", { aspectRatio });
 
     try {
-      const response = await getGeminiClient().models.generateContent({
+      const interaction = await getGeminiClient().interactions.create({
         model: GEMINI_IMAGE_MODEL,
-        contents: `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте мәтін немесе сутаңба болмасын.`,
-        config: {
-          responseModalities: ["TEXT", "IMAGE"],
-          imageConfig: { aspectRatio },
-          abortSignal: AbortSignal.timeout(120_000),
+        input: `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте сутаңба болмасын.`,
+        response_format: {
+          type: "image",
+          mime_type: "image/png",
+          aspect_ratio: aspectRatio,
+          image_size: "1K",
+          delivery: "inline",
         },
-      });
-      const part = response.candidates?.[0]?.content?.parts?.find((candidate) => candidate.inlineData?.data);
-      const mimeType = part?.inlineData?.mimeType || "";
-      const imageData = part?.inlineData?.data;
+      }, { timeout_ms: 120_000 });
+      const mimeType = interaction.output_image?.mime_type || "image/png";
+      const imageData = interaction.output_image?.data;
       if (!imageData || !mimeExtensions[mimeType]) {
         throw new Error("Сурет моделі қолдау көрсетілетін кескін қайтармады.");
       }
@@ -122,7 +131,10 @@ export async function POST(request: Request) {
           cacheControl: "3600",
           upsert: false,
         });
-      if (uploadError) throw new ApiError("Суретті жеке қоймаға сақтау мүмкін болмады. Supabase миграциясын тексеріңіз.", 503);
+      if (uploadError) {
+        logSafeError("Supabase generated image upload failed", uploadError);
+        throw new ApiError(supabaseFailureMessage(uploadError, "Суретті жеке қоймаға сақтау мүмкін болмады."), 503);
+      }
       uploadedPath = storagePath;
 
       const title = prompt.length > 180 ? `${prompt.slice(0, 177)}...` : prompt;
@@ -141,10 +153,18 @@ export async function POST(request: Request) {
         .select("id, title, prompt, storage_path, metadata, created_at")
         .single();
       if (insertError || !asset) {
+        if (insertError) {
+          logSafeError("Supabase generated_assets insert failed", insertError);
+        }
         const { error: cleanupError } = await supabase.storage.from(imageBucket).remove([storagePath]);
-        if (cleanupError) console.error("Generated image cleanup failed:", cleanupError.message);
+        if (cleanupError) logSafeError("Supabase generated image cleanup failed", cleanupError);
         uploadedPath = undefined;
-        throw new ApiError("Сурет жасалды, бірақ оны жобаға сақтау мүмкін болмады.", 503);
+        throw new ApiError(
+          insertError
+            ? supabaseFailureMessage(insertError, "Сурет жасалды, бірақ оны жобаға сақтау мүмкін болмады.")
+            : "Сурет жасалды, бірақ дерекқор жазбасын қайтару мүмкін болмады.",
+          503,
+        );
       }
 
       uploadedPath = undefined;
@@ -157,7 +177,10 @@ export async function POST(request: Request) {
         })
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
-      if (logError) throw new ApiError("Сурет сақталды, бірақ AI журналына жазылмады.", 503);
+      if (logError) {
+        logSafeError("Supabase generated image usage update failed", logError);
+        throw new ApiError(supabaseFailureMessage(logError, "Сурет сақталды, бірақ AI журналына жазылмады."), 503);
+      }
       return Response.json({ asset: result }, { status: 201 });
     } catch (error) {
       const { error: logError } = await supabase
@@ -165,15 +188,29 @@ export async function POST(request: Request) {
         .update({ status: "failed" })
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
-      if (logError) console.error("Failed to update AI usage log:", logError.message);
+      if (logError) logSafeError("Supabase image usage failure update failed", logError);
       if (uploadedPath) {
         const { error: cleanupError } = await supabase.storage.from(imageBucket).remove([uploadedPath]);
-        if (cleanupError) console.error("Generated image cleanup failed:", cleanupError.message);
+        if (cleanupError) logSafeError("Supabase generated image cleanup failed", cleanupError);
       }
       if (error instanceof ApiError) throw error;
-      const message = error instanceof Error ? error.message : "Сурет генерациясы сәтсіз аяқталды.";
-      console.error("Gemini image generation failed:", message);
-      throw new ApiError("Сурет жасалмады. API кілтін, модель қолжетімділігін және Supabase миграциясын тексеріңіз.", 502);
+      logSafeError("Gemini image generation failed", error);
+      if (error instanceof Error && error.message === "Сурет моделі қолдау көрсетілетін кескін қайтармады.") {
+        throw new ApiError(error.message, 502);
+      }
+      const code = error && typeof error === "object" && "status" in error
+        ? String(error.status)
+        : error && typeof error === "object" && "code" in error && typeof error.code === "string"
+          ? error.code
+          : null;
+      if (code === "401" || code === "403" || code === "PERMISSION_DENIED") {
+        throw new ApiError("Gemini кілті қабылданбады немесе сурет моделіне рұқсат жоқ.", 502);
+      }
+      if (code === "429" || code === "RESOURCE_EXHAUSTED") {
+        throw new ApiError("Gemini квотасы немесе сұрау лимиті таусылды. Кейінірек қайталаңыз.", 429);
+      }
+      if (code) throw new ApiError(`Gemini сурет генерациясы сәтсіз аяқталды (код: ${code}).`, 502);
+      throw new ApiError("Gemini сурет генерациясы сәтсіз аяқталды. Сервер журналындағы диагностиканы тексеріңіз.", 502);
     }
   } catch (error) {
     return errorResponse(error);

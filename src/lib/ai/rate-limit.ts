@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/supabase/auth";
 import type { Database, Json } from "@/lib/supabase/database.types";
+import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
 
 export async function startAiUsage(
   supabase: SupabaseClient<Database>,
@@ -20,8 +21,15 @@ export async function startAiUsage(
     throw new ApiError("Бір минуттағы AI сұрау лимитіне жеттіңіз. Сәлден соң қайталаңыз.", 429);
   }
   if (error) {
-    throw new ApiError("AI сұрауын тіркеу мүмкін болмады. Supabase миграциясын орындаңыз.", 503);
+    logSafeError("Supabase start_ai_usage RPC failed", error);
+    throw new ApiError(
+      supabaseFailureMessage(error, "AI сұрауын тіркеу мүмкін болмады."),
+      503,
+    );
   }
-  if (!data) throw new ApiError("AI сұрауын тіркеу мүмкін болмады.", 503);
+  if (!data) {
+    logSafeError("Supabase start_ai_usage RPC returned no usage id", new Error("RPC returned null data."));
+    throw new ApiError("AI сұрауын тіркеу мүмкін болмады: Supabase RPC сұрау идентификаторын қайтармады.", 503);
+  }
   return { id: data };
 }

@@ -34,7 +34,7 @@ npm start
 ## Supabase және AI орнату
 
 1. Supabase ішінде жоба ашып, publishable key пен URL мәндерін `.env.local` ішіне орнатыңыз.
-2. Supabase SQL Editor ішінде алдымен `supabase/migrations/20260601000000_realtime_quiz.sql`, содан кейін `supabase/migrations/20261115000000_ai_workspace.sql` миграцияларын орындаңыз.
+2. Supabase SQL Editor ішінде ретімен `supabase/migrations/20260601000000_realtime_quiz.sql`, `supabase/migrations/20261115000000_ai_workspace.sql`, содан кейін `supabase/migrations/20261115010000_ai_usage_storage_repair.sql` миграцияларын орындаңыз.
 3. Supabase Auth-та Email провайдерін баптаңыз. AI чат, сурет және Gemini генерациясының API бағыттары үшін мұғалім аккаунтына кіру қажет.
 4. Google AI Studio-дан жаңа Gemini API кілтін алып, тек сервердегі `GEMINI_API_KEY` айнымалысына енгізіңіз. Қажет болса, `GEMINI_TEXT_MODEL` және `GEMINI_IMAGE_MODEL` мәндерін өзгертіңіз.
 5. Realtime Quiz API үшін service-role кілті қажет болса, `SUPABASE_SERVICE_ROLE_KEY` мәнін тек серверге орнатыңыз; браузерге жібермеңіз.

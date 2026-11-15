@@ -3,6 +3,7 @@ import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
+import { logSafeError } from "@/lib/supabase/diagnostics";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({
@@ -129,7 +130,7 @@ export async function POST(request: Request) {
         .update({ status: "failed" })
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
-      console.error("Gemini structured generation failed:", error);
+      logSafeError("Gemini structured generation failed", error);
       if (error instanceof ApiError) throw error;
       throw new ApiError("Gemini талапқа сай материал жасай алмады. Форманы нақтылап, қайта көріңіз.", 502);
     }

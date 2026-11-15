@@ -3,6 +3,7 @@ import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
+import { logSafeError } from "@/lib/supabase/diagnostics";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   lessonFormSchema,
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
       return Response.json({ document });
     } catch (error) {
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
-      console.error("Gemini lesson generation failed:", error);
+      logSafeError("Gemini lesson generation failed", error);
       if (error instanceof ApiError) throw error;
       throw new ApiError("Gemini жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.", 502);
     }

@@ -1,4 +1,5 @@
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { logSafeError } from "@/lib/supabase/diagnostics";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -19,6 +20,6 @@ export function errorResponse(error: unknown) {
   if (error instanceof ApiError) {
     return Response.json({ error: error.message }, { status: error.status });
   }
-  console.error("Quiz API request failed:", error);
+  logSafeError("API request failed", error);
   return Response.json({ error: "Сұрауды орындау кезінде сервер қатесі пайда болды." }, { status: 500 });
 }

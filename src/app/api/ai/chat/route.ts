@@ -4,9 +4,10 @@ import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import { startAiUsage } from "@/lib/ai/rate-limit";
+import { logSafeError } from "@/lib/supabase/diagnostics";
 
 const requestSchema = z.object({
-  conversationId: z.uuid().optional(),
+  conversationId: z.uuid().nullable().optional(),
   message: z.string().trim().min(1).max(8000),
   mode: z.enum(["assistant", "lesson_plan", "open_lesson", "tasks", "presentation", "document"]).default("assistant"),
 });
@@ -156,7 +157,7 @@ export async function POST(request: Request) {
           controller.close();
         } catch (error) {
           await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
-          console.error("Gemini chat stream failed:", error);
+          logSafeError("Gemini chat stream failed", error);
           if (!cancelled) {
             controller.enqueue(encoder.encode(sse("error", {
               message: error instanceof Error ? error.message : "Gemini жауабын алу мүмкін болмады.",
