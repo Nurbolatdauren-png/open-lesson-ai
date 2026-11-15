@@ -12,7 +12,7 @@ export async function startAiUsage(
 ) {
   const { data, error } = await supabase.rpc("start_ai_usage", {
     p_teacher_id: teacherId,
-    p_provider: "openrouter",
+    p_provider: "lareper",
     p_model: model,
     p_operation: operation,
     p_usage_metadata: usageMetadata,

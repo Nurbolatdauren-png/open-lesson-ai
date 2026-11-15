@@ -1,15 +1,14 @@
 import { z } from "zod";
 import {
-  isOpenRouterConfigured,
-  OPENROUTER_IMAGE_MODEL,
-  openRouterErrorMessage,
-  OpenRouterError,
-  readOpenRouterJson,
-  requestOpenRouter,
-} from "@/lib/ai/openrouter";
+  createLareperImage,
+  getAiRuntimeStatus,
+  lareperErrorMessage,
+  LareperError,
+} from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
+import { createUserNotification } from "@/lib/supabase/notifications";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({
@@ -20,12 +19,6 @@ const requestSchema = z.object({
 
 const imageBucket = "generated-images";
 const maxImageBytes = 10 * 1024 * 1024;
-const imageResponseSchema = z.object({
-  data: z.array(z.object({
-    b64_json: z.string().min(1),
-    media_type: z.string().optional(),
-  })).min(1),
-});
 const mimeExtensions: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -94,12 +87,17 @@ export async function GET() {
 
 export async function POST(request: Request) {
   let uploadedPath: string | undefined;
+  let assetCreated = false;
   try {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!isOpenRouterConfigured()) {
-      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
+    const aiStatus = getAiRuntimeStatus();
+    if (!aiStatus.configured) {
+      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
+    }
+    if (!aiStatus.imageConfigured) {
+      throw new ApiError("Сурет жасау үшін Lareper қолдайтын OPENAI_IMAGE_MODEL мәнін серверге енгізіңіз.", 503);
     }
 
     let raw: unknown;
@@ -111,19 +109,17 @@ export async function POST(request: Request) {
     const parsed = requestSchema.safeParse(raw);
     if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message || "Сурет сипаттамасын тексеріңіз.", 400);
     const { prompt, style, aspectRatio } = parsed.data;
-    const usage = await startAiUsage(supabase, user.id, OPENROUTER_IMAGE_MODEL, "image_generation", { aspectRatio });
+    const imageModel = process.env.OPENAI_IMAGE_MODEL?.trim() || "unconfigured";
+    const usage = await startAiUsage(supabase, user.id, imageModel, "image_generation", { aspectRatio });
 
     try {
-      const response = await requestOpenRouter("images", {
-        model: OPENROUTER_IMAGE_MODEL,
-        prompt: `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте сутаңба болмасын.`,
-        aspect_ratio: aspectRatio,
-        n: 1,
-      }, AbortSignal.timeout(120_000));
-      const imageResult = imageResponseSchema.parse(await readOpenRouterJson(response));
-      const image = imageResult.data[0];
-      const mimeType = (image.media_type || "image/png").split(";")[0].trim().toLowerCase();
-      const imageData = image.b64_json;
+      const image = await createLareperImage(
+        `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте сутаңба болмасын.`,
+        aspectRatio,
+        AbortSignal.timeout(120_000),
+      );
+      const mimeType = "image/png";
+      const imageData = image.base64;
       if (!mimeExtensions[mimeType]) throw new Error("Сурет моделі қолдау көрсетілетін кескін қайтармады.");
       const bytes = Buffer.from(imageData, "base64");
       if (bytes.length > maxImageBytes || !isValidImage(bytes, mimeType)) {
@@ -155,7 +151,7 @@ export async function POST(request: Request) {
           title,
           storage_path: storagePath,
           prompt,
-          model: OPENROUTER_IMAGE_MODEL,
+          model: image.model,
           metadata: { mimeType, aspectRatio, style, byteLength: bytes.length },
         })
         .select("id, title, prompt, storage_path, metadata, created_at")
@@ -175,7 +171,16 @@ export async function POST(request: Request) {
         );
       }
 
+      assetCreated = true;
       uploadedPath = undefined;
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "document_created",
+        title: "Оқу суреті дайын",
+        body: title,
+        href: "/image-generator",
+        metadata: { assetId: asset.id, assetType: "image" },
+      });
       const result = await signedAsset(supabase, asset);
       const { error: logError } = await supabase
         .from("ai_usage_logs")
@@ -197,18 +202,28 @@ export async function POST(request: Request) {
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
       if (logError) logSafeError("Supabase image usage failure update failed", logError);
+      if (!assetCreated) {
+        await createUserNotification(supabase, {
+          userId: user.id,
+          kind: "ai_error",
+          title: "Суретті жасау сәтсіз аяқталды",
+          body: "Сипаттаманы немесе AI баптауын тексеріп, қайта көріңіз.",
+          href: "/image-generator",
+          metadata: { operation: "image_generation" },
+        });
+      }
       if (uploadedPath) {
         const { error: cleanupError } = await supabase.storage.from(imageBucket).remove([uploadedPath]);
         if (cleanupError) logSafeError("Supabase generated image cleanup failed", cleanupError);
       }
       if (error instanceof ApiError) throw error;
-      logSafeError("OpenRouter image generation failed", error);
+      logSafeError("Lareper image generation failed", error);
       if (error instanceof Error && error.message === "Сурет моделі қолдау көрсетілетін кескін қайтармады.") {
         throw new ApiError(error.message, 502);
       }
-      if (error instanceof OpenRouterError) {
+      if (error instanceof LareperError) {
         throw new ApiError(
-          openRouterErrorMessage(error, "image"),
+          lareperErrorMessage(error, "image"),
           error.status === 402 || error.status === 429 ? error.status : 502,
         );
       }
@@ -217,8 +232,8 @@ export async function POST(request: Request) {
         : error && typeof error === "object" && "code" in error && typeof error.code === "string"
           ? error.code
           : null;
-      if (code) throw new ApiError(`OpenRouter сурет генерациясы сәтсіз аяқталды (код: ${code}).`, 502);
-      throw new ApiError("OpenRouter сурет генерациясы сәтсіз аяқталды. Кейінірек қайталаңыз.", 502);
+      if (code) throw new ApiError(`Lareper сурет генерациясы сәтсіз аяқталды (код: ${code}).`, 502);
+      throw new ApiError(lareperErrorMessage(error, "image"), 502);
     }
   } catch (error) {
     return errorResponse(error);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   BookOpen,
@@ -15,6 +16,9 @@ import {
   GraduationCap,
   MessageSquareText,
   ImagePlus,
+  LifeBuoy,
+  PanelsTopLeft,
+  Shield,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -32,6 +36,8 @@ const menuItems = [
   { label: "Тапсырма құрастыру", href: "/tasks", icon: ListChecks },
   { label: "Тест және сұрақтар", href: "/questions", icon: CircleHelp },
   { label: "Менің жобаларым", href: "/projects", icon: FolderOpen },
+  { label: "Жұмыс кеңістігі", href: "/workspace", icon: PanelsTopLeft },
+  { label: "Қолдау орталығы", href: "/support", icon: LifeBuoy },
   { label: "Баптаулар", href: "/settings", icon: Settings },
 ];
 
@@ -40,6 +46,33 @@ export default function Sidebar({
   onClose,
 }: SidebarProps) {
   const pathname = usePathname();
+  const [adminRole, setAdminRole] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void fetch("/api/account", { cache: "no-store" })
+        .then(async (response) => {
+          const result: unknown = await response.json();
+          if (!active || !response.ok || !result || typeof result !== "object" || !("profile" in result)) return;
+          const profile = result.profile;
+          if (!profile || typeof profile !== "object" || !("role" in profile)) return;
+          setAdminRole(profile.role === "admin" || profile.role === "super_admin");
+        })
+        .catch(() => {
+          if (active) setAdminRole(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const visibleItems = adminRole
+    ? [...menuItems, { label: "Әкімші панелі", href: "/admin", icon: Shield }]
+    : menuItems;
+
   return (
     <aside
       className={`
@@ -91,7 +124,7 @@ export default function Sidebar({
         </p>
 
         <nav className="space-y-1.5">
-          {menuItems.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
 
             return (

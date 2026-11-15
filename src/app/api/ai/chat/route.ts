@@ -2,16 +2,17 @@ import { z } from "zod";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import {
-  isOpenRouterConfigured,
-  OPENROUTER_TEXT_MODEL,
-  openRouterErrorMessage,
-  OpenRouterError,
-  readOpenRouterStream,
-  requestOpenRouter,
-} from "@/lib/ai/openrouter";
+  type AiMessage,
+  createLareperStream,
+  getAiRuntimeStatus,
+  lareperErrorMessage,
+  LareperError,
+  readLareperStream,
+} from "@/lib/ai/lareper";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { logSafeError } from "@/lib/supabase/diagnostics";
+import { createUserNotification } from "@/lib/supabase/notifications";
 
 const requestSchema = z.object({
   conversationId: z.uuid().nullable().optional(),
@@ -28,8 +29,9 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!isOpenRouterConfigured()) {
-      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
+    const aiStatus = getAiRuntimeStatus();
+    if (!aiStatus.configured) {
+      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -79,7 +81,7 @@ export async function POST(request: Request) {
       .limit(40);
     if (historyError) throw new ApiError("Диалог тарихын оқу мүмкін болмады.", 503);
 
-    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, "chat", { mode });
+    const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", "chat", { mode });
 
     const { data: userMessage, error: userMessageError } = await supabase.from("ai_messages").insert({
       conversation_id: id,
@@ -95,9 +97,9 @@ export async function POST(request: Request) {
       throw new ApiError("Хабарламаны сақтау мүмкін болмады.", 503);
     }
 
-    const messages = [
+    const messages: AiMessage[] = [
       { role: "system", content: getAiSystemInstruction(mode) },
-      ...(priorMessages || []).map((item) => ({
+      ...(priorMessages || []).map((item): AiMessage => ({
         role: item.role === "assistant" ? "assistant" : "user",
         content: item.content,
       })),
@@ -106,28 +108,33 @@ export async function POST(request: Request) {
 
     const abortController = new AbortController();
     const onAbort = () => abortController.abort(request.signal.reason);
+    const streamTimeout = setTimeout(() => {
+      abortController.abort(new DOMException("Lareper request timed out.", "TimeoutError"));
+    }, 120_000);
     request.signal.addEventListener("abort", onAbort, { once: true });
 
-    let generation: ReadableStream<Uint8Array>;
+    let generation: Awaited<ReturnType<typeof createLareperStream>>;
     try {
-      const response = await requestOpenRouter("chat/completions", {
-        model: OPENROUTER_TEXT_MODEL,
-        messages,
-        stream: true,
-        max_tokens: 4096,
-      }, abortController.signal);
-      if (!response.body) throw new Error("OpenRouter ағындық жауап қайтармады.");
-      generation = response.body;
+      generation = await createLareperStream(messages, abortController.signal);
     } catch (error) {
+      clearTimeout(streamTimeout);
       request.signal.removeEventListener("abort", onAbort);
       await supabase.from("ai_messages").update({ status: "failed" }).eq("id", userMessage.id).eq("teacher_id", user.id);
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
-      logSafeError("OpenRouter chat request failed", error);
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "ai_error",
+        title: "AI чат жауабын бастау мүмкін болмады",
+        body: "Lareper қосылымын тексеріп, хабарламаны қайта жіберіңіз.",
+        href: "/ai-chat",
+        metadata: { operation: "chat" },
+      });
+      logSafeError("Lareper chat request failed", error);
       throw new ApiError(
-        error instanceof OpenRouterError
-          ? openRouterErrorMessage(error, "chat")
-          : "OpenRouter сұрауын бастау мүмкін болмады. Кейінірек қайталаңыз.",
-        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+        error instanceof LareperError
+          ? lareperErrorMessage(error, "chat")
+          : "Lareper сұрауын бастау мүмкін болмады. Кейінірек қайталаңыз.",
+        error instanceof LareperError && (error.status === 402 || error.status === 429) ? error.status : 502,
       );
     }
 
@@ -139,7 +146,7 @@ export async function POST(request: Request) {
         let responseText = "";
         try {
           controller.enqueue(encoder.encode(sse("meta", { conversationId: conversation })));
-          for await (const text of readOpenRouterStream(generation, abortController.signal)) {
+          for await (const text of readLareperStream(generation.stream, generation.provider, abortController.signal)) {
             if (abortController.signal.aborted || cancelled) break;
             if (!text) continue;
             responseText += text;
@@ -149,7 +156,7 @@ export async function POST(request: Request) {
             await supabase.from("ai_usage_logs").update({ status: "cancelled" }).eq("id", usage.id);
             return;
           }
-          if (!responseText.trim()) throw new Error("OpenRouter бос жауап қайтарды.");
+          if (!responseText.trim()) throw new Error("Lareper бос жауап қайтарды.");
 
           const { error: saveError } = await supabase.from("ai_messages").insert({
             conversation_id: conversation,
@@ -158,7 +165,7 @@ export async function POST(request: Request) {
             content: responseText,
             status: "complete",
             attachments: [],
-            metadata: { model: OPENROUTER_TEXT_MODEL },
+            metadata: { model: aiStatus.model },
           });
           if (saveError) throw new Error("AI жауабы жасалды, бірақ Supabase-та сақталмады.");
 
@@ -171,21 +178,31 @@ export async function POST(request: Request) {
           controller.close();
         } catch (error) {
           await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
-          logSafeError("OpenRouter chat stream failed", error);
+          await createUserNotification(supabase, {
+            userId: user.id,
+            kind: "ai_error",
+            title: "AI чат жауабы аяқталмады",
+            body: "Жауапты қайта сұрап көріңіз.",
+            href: "/ai-chat",
+            metadata: { operation: "chat" },
+          });
+          logSafeError("Lareper chat stream failed", error);
           if (!cancelled) {
             controller.enqueue(encoder.encode(sse("error", {
-              message: error instanceof OpenRouterError
-                ? openRouterErrorMessage(error, "chat")
-                : "OpenRouter жауабын алу мүмкін болмады. Кейінірек қайталаңыз.",
+              message: error instanceof LareperError
+                ? lareperErrorMessage(error, "chat")
+                : "Lareper жауабын алу мүмкін болмады. Кейінірек қайталаңыз.",
             })));
             controller.close();
           }
         } finally {
+          clearTimeout(streamTimeout);
           request.signal.removeEventListener("abort", onAbort);
         }
       },
       cancel() {
         cancelled = true;
+        clearTimeout(streamTimeout);
         abortController.abort();
       },
     });

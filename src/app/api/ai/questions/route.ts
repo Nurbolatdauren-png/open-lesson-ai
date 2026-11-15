@@ -1,19 +1,17 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import {
-  isOpenRouterConfigured,
-  OPENROUTER_TEXT_MODEL,
-  openRouterCompletionText,
-  openRouterErrorMessage,
-  OpenRouterError,
-  readOpenRouterJson,
-  requestOpenRouter,
-} from "@/lib/ai/openrouter";
+  createLareperCompletion,
+  getAiRuntimeStatus,
+  lareperErrorMessage,
+  LareperError,
+} from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { quizQuestionSchema, quizSetupSchema } from "@/lib/education";
 import { QuestionGenerationError, validateSourceQuestions } from "@/lib/question-generator";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
+import { createUserNotification } from "@/lib/supabase/notifications";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({ setup: z.unknown() });
@@ -39,8 +37,9 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!isOpenRouterConfigured()) {
-      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
+    const aiStatus = getAiRuntimeStatus();
+    if (!aiStatus.configured) {
+      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -63,23 +62,16 @@ export async function POST(request: Request) {
       throw new ApiError("Оқу материалынан тақырыпқа қатысты сөз табылмады. Тақырыпты не дереккөзді тексеріңіз.", 400);
     }
 
-    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, "questions", {
+    const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", "questions", {
       count: setup.questionCount,
     });
 
     try {
-      const response = await requestOpenRouter("chat/completions", {
-        model: OPENROUTER_TEXT_MODEL,
-        messages: [
-          { role: "system", content: getAiSystemInstruction("tasks") },
-          { role: "user", content: buildPrompt(setup) },
-        ],
-        response_format: { type: "json_object" },
-        max_tokens: 8192,
-        temperature: 0.2,
-      }, AbortSignal.timeout(90_000));
-      const text = openRouterCompletionText(await readOpenRouterJson(response));
-      if (!text) throw new Error("OpenRouter бос жауап қайтарды.");
+      const text = await createLareperCompletion([
+        { role: "system", content: getAiSystemInstruction("tasks") },
+        { role: "user", content: buildPrompt(setup) },
+      ], { json: true, maxTokens: 8192, temperature: 0.2 });
+      if (!text) throw new Error("Lareper бос жауап қайтарды.");
       const output = outputSchema.parse(JSON.parse(text));
       if (output.questions.length !== setup.questionCount) {
         throw new QuestionGenerationError(`Күтілгені ${setup.questionCount}, алынғаны ${output.questions.length} сұрақ.`);
@@ -97,18 +89,34 @@ export async function POST(request: Request) {
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
       if (logError) throw new ApiError("Сұрақтар жасалды, бірақ AI журналына жазылмады.", 503);
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "document_created",
+        title: "Тест сұрақтары дайын",
+        body: `${setup.topic} · ${questions.length} сұрақ`,
+        href: "/workspace",
+        metadata: { documentType: "Сұрақтар", count: questions.length },
+      });
       return Response.json({ questions });
     } catch (error) {
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
-      logSafeError("OpenRouter question generation failed", error);
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "ai_error",
+        title: "Сұрақтарды генерациялау сәтсіз аяқталды",
+        body: "Тақырып пен оқу материалын тексеріп, қайта көріңіз.",
+        href: "/questions",
+        metadata: { operation: "questions" },
+      });
+      logSafeError("Lareper question generation failed", error);
       if (error instanceof ApiError) throw error;
       throw new ApiError(
         error instanceof QuestionGenerationError
           ? error.message
-          : error instanceof OpenRouterError
-            ? openRouterErrorMessage(error, "text")
-            : "OpenRouter дереккөзге сай сұрақ жасай алмады. Материал мен оқу мақсатын нақтылаңыз.",
-        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+          : error instanceof LareperError
+            ? lareperErrorMessage(error, "text")
+            : "Lareper дереккөзге сай сұрақ жасай алмады. Материал мен оқу мақсатын нақтылаңыз.",
+        error instanceof LareperError && (error.status === 402 || error.status === 429) ? error.status : 502,
       );
     }
   } catch (error) {

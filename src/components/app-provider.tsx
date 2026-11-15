@@ -14,6 +14,7 @@ import {
   openLessonDocumentSchema,
   quizDocumentSchema,
 } from "@/lib/education";
+import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const PROJECTS_KEY = "open-lesson-ai:projects";
 const THEME_KEY = "open-lesson-ai:theme";
@@ -37,6 +38,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [scopeId, setScopeId] = useState<string | null>(null);
   const [theme, setThemeState] = useState<"light" | "dark">("light");
   const [teacherName, setTeacherNameState] = useState("Мұғалім");
   const [notice, setNotice] = useState("");
@@ -48,38 +50,123 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+    let activeScope: string | null | undefined;
+
+    async function loadUserData(userId: string | null) {
+      if (!active || activeScope === userId) return;
+      activeScope = userId;
+      setHydrated(false);
+      setScopeId(userId);
+      setProjects([]);
+      setThemeState("light");
+      setTeacherNameState("Мұғалім");
       try {
-        const savedProjects = localStorage.getItem(PROJECTS_KEY);
+        const scope = userId || "guest";
+        const savedProjects = localStorage.getItem(`${PROJECTS_KEY}:${scope}`);
         if (savedProjects) {
           const parsed: unknown = JSON.parse(savedProjects);
           if (Array.isArray(parsed) && parsed.every(isProject)) setProjects(parsed);
           else if (Array.isArray(parsed)) throw new Error("Сақталған жобалардың пішімі жарамсыз.");
         }
-        const savedTheme = localStorage.getItem(THEME_KEY);
+        const savedTheme = localStorage.getItem(`${THEME_KEY}:${scope}`);
         if (savedTheme === "light" || savedTheme === "dark") setThemeState(savedTheme);
-        setTeacherNameState(localStorage.getItem(PROFILE_KEY) || "Мұғалім");
+        setTeacherNameState(localStorage.getItem(`${PROFILE_KEY}:${scope}`) || "Мұғалім");
       } catch {
         notify("Сақталған деректерді оқу мүмкін болмады. Браузер жадын тексеріңіз.");
       } finally {
         if (active) setHydrated(true);
       }
+
+      if (userId) {
+        try {
+          const response = await fetch("/api/workspace/documents", { cache: "no-store" });
+          const result: unknown = await response.json();
+          if (!response.ok) throw new Error(readApiError(result, "Supabase құжаттарын синхрондау мүмкін болмады."));
+          const remoteProjects = parseRemoteProjects(result);
+          if (!active || activeScope !== userId) return;
+          setProjects((current) => {
+            const merged = new Map(current.map((project) => [project.id, project]));
+            for (const project of remoteProjects) merged.set(project.id, project);
+            const next = [...merged.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+            try {
+              localStorage.setItem(`${PROJECTS_KEY}:${userId}`, JSON.stringify(next));
+            } catch {
+              notify("Жергілікті көшірмені сақтау мүмкін болмады.");
+            }
+            return next;
+          });
+        } catch (error) {
+          if (active && activeScope === userId) {
+            notify(error instanceof Error ? error.message : "Supabase құжаттарын синхрондау мүмкін болмады.");
+          }
+        }
+      }
+    }
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      void loadUserData(null);
+      return () => { active = false; };
+    }
+
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (error) notify("Аккаунтты тексеру мүмкін болмады.");
+      void loadUserData(data.user?.id || null);
     });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      void loadUserData(session?.user.id || null);
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, [notify]);
 
   const commitProjects = useCallback((next: Project[]) => {
     try {
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(next));
+      localStorage.setItem(`${PROJECTS_KEY}:${scopeId || "guest"}`, JSON.stringify(next));
       setProjects(next);
       return true;
     } catch {
       notify("Жобаларды сақтау мүмкін болмады. Браузер жадында орын жеткіліксіз.");
       return false;
     }
-  }, [notify]);
+  }, [notify, scopeId]);
+
+  const syncRemoteProject = useCallback(async (project: Project) => {
+    if (!scopeId) return;
+    try {
+      const response = await fetch("/api/workspace/documents", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(project),
+      });
+      if (!response.ok) {
+        const result: unknown = await response.json();
+        throw new Error(readApiError(result, "Құжат Supabase-та сақталмады."));
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Құжат Supabase-та сақталмады.");
+    }
+  }, [notify, scopeId]);
+
+  const deleteRemoteProject = useCallback(async (id: string) => {
+    if (!scopeId) return;
+    try {
+      const response = await fetch("/api/workspace/documents", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok && response.status !== 404) {
+        const result: unknown = await response.json();
+        throw new Error(readApiError(result, "Құжат Supabase-тан жойылмады."));
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Құжат Supabase-тан жойылмады.");
+    }
+  }, [notify, scopeId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -88,38 +175,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addProject = useCallback((project: Omit<Project, "id" | "createdAt">) => {
     if (!hydrated) throw new Error("Сақталған жобалар әлі жүктеліп жатыр.");
     const saved: Project = { ...project, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-    if (commitProjects([saved, ...projects])) return saved;
+    if (commitProjects([saved, ...projects])) {
+      void syncRemoteProject(saved);
+      return saved;
+    }
     throw new Error("Жоба сақталмады.");
-  }, [commitProjects, hydrated, projects]);
+  }, [commitProjects, hydrated, projects, syncRemoteProject]);
 
   const updateProject = useCallback(
     (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>) => {
       const next = projects.map((project) => (project.id === id ? { ...project, ...updates } : project));
-      return commitProjects(next);
+      if (!commitProjects(next)) return false;
+      const updated = next.find((project) => project.id === id);
+      if (updated) void syncRemoteProject(updated);
+      return true;
     },
-    [projects, commitProjects],
+    [projects, commitProjects, syncRemoteProject],
   );
 
   const deleteProject = useCallback((id: string) => {
-    return commitProjects(projects.filter((project) => project.id !== id));
-  }, [projects, commitProjects]);
+    const exists = projects.some((project) => project.id === id);
+    if (!commitProjects(projects.filter((project) => project.id !== id))) return false;
+    if (exists) void deleteRemoteProject(id);
+    return true;
+  }, [projects, commitProjects, deleteRemoteProject]);
 
   const setTheme = useCallback((value: "light" | "dark") => {
     try {
-      localStorage.setItem(THEME_KEY, value);
+      localStorage.setItem(`${THEME_KEY}:${scopeId || "guest"}`, value);
       setThemeState(value);
     } catch {
       notify("Тақырып параметрін сақтау мүмкін болмады.");
     }
-  }, [notify]);
+  }, [notify, scopeId]);
   const setTeacherName = useCallback((name: string) => {
     try {
-      localStorage.setItem(PROFILE_KEY, name);
+      localStorage.setItem(`${PROFILE_KEY}:${scopeId || "guest"}`, name);
       setTeacherNameState(name);
     } catch {
       notify("Профильді сақтау мүмкін болмады.");
     }
-  }, [notify]);
+  }, [notify, scopeId]);
 
   const value = useMemo(
     () => ({
@@ -176,4 +272,33 @@ function isProject(value: unknown): value is Project {
       lessonPlanDocumentSchema.safeParse(project.document).success ||
       openLessonDocumentSchema.safeParse(project.document).success ||
       quizDocumentSchema.safeParse(project.document).success);
+}
+
+function readApiError(value: unknown, fallback: string) {
+  return value && typeof value === "object" && "error" in value && typeof value.error === "string"
+    ? value.error
+    : fallback;
+}
+
+function parseRemoteProjects(value: unknown) {
+  if (!value || typeof value !== "object" || !("documents" in value) || !Array.isArray(value.documents)) {
+    throw new Error("Supabase құжаттары жарамсыз форматта қайтарылды.");
+  }
+  const projects: Project[] = [];
+  for (const row of value.documents) {
+    if (!row || typeof row !== "object" || !("content" in row) || !row.content || typeof row.content !== "object") continue;
+    const content = row.content;
+    const candidate: unknown = {
+      id: "id" in row ? row.id : undefined,
+      title: "title" in row ? row.title : undefined,
+      subject: "subject" in row ? row.subject : undefined,
+      type: "document_type" in row ? row.document_type : undefined,
+      createdAt: "created_at" in row ? row.created_at : undefined,
+      form: "form" in content ? content.form : undefined,
+      sections: "sections" in content ? content.sections : undefined,
+      document: "document" in content && content.document !== null ? content.document : undefined,
+    };
+    if (isProject(candidate)) projects.push(candidate);
+  }
+  return projects;
 }

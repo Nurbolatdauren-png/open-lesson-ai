@@ -15,7 +15,10 @@ export default function LayoutShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
 
-  if (pathname.startsWith("/join/")) return <>{children}</>;
+  if (
+    pathname.startsWith("/join/") ||
+    ["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname)
+  ) return <>{children}</>;
 
   return (
     <div className="min-h-screen bg-background">

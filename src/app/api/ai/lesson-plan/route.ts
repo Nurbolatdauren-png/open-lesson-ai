@@ -1,17 +1,15 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import {
-  isOpenRouterConfigured,
-  OPENROUTER_TEXT_MODEL,
-  openRouterCompletionText,
-  openRouterErrorMessage,
-  OpenRouterError,
-  readOpenRouterJson,
-  requestOpenRouter,
-} from "@/lib/ai/openrouter";
+  createLareperCompletion,
+  getAiRuntimeStatus,
+  lareperErrorMessage,
+  LareperError,
+} from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
+import { createUserNotification } from "@/lib/supabase/notifications";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   lessonFormSchema,
@@ -73,8 +71,9 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!isOpenRouterConfigured()) {
-      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
+    const aiStatus = getAiRuntimeStatus();
+    if (!aiStatus.configured) {
+      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -91,21 +90,14 @@ export async function POST(request: Request) {
       : lessonFormSchema.parse(form).duration;
 
     const operation = type === "ҚМЖ" ? "lesson_plan" : "open_lesson";
-    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, operation, { type });
+    const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", operation, { type });
 
     try {
-      const response = await requestOpenRouter("chat/completions", {
-        model: OPENROUTER_TEXT_MODEL,
-        messages: [
-          { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson") },
-          { role: "user", content: buildPrompt(type, form, duration) },
-        ],
-        response_format: { type: "json_object" },
-        max_tokens: 8192,
-        temperature: 0.3,
-      }, AbortSignal.timeout(90_000));
-      const text = openRouterCompletionText(await readOpenRouterJson(response));
-      if (!text) throw new Error("OpenRouter бос жауап қайтарды.");
+      const text = await createLareperCompletion([
+        { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson") },
+        { role: "user", content: buildPrompt(type, form, duration) },
+      ], { json: true, maxTokens: 8192, temperature: 0.3 });
+      if (!text) throw new Error("Lareper бос жауап қайтарды.");
       const generated = outputSchema.parse(JSON.parse(text));
       assertQuality(generated.stages, duration);
 
@@ -161,16 +153,32 @@ export async function POST(request: Request) {
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
       if (logError) throw new ApiError("Жоспар жасалды, бірақ AI журналына жазылмады.", 503);
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "document_created",
+        title: `${type} жоспары дайын`,
+        body: form.topic || "",
+        href: "/workspace",
+        metadata: { documentType: type },
+      });
       return Response.json({ document });
     } catch (error) {
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
-      logSafeError("OpenRouter lesson generation failed", error);
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "ai_error",
+        title: "Сабақ жоспары жасалмады",
+        body: "Форма мәліметтерін тексеріп, қайта генерациялаңыз.",
+        href: "/settings",
+        metadata: { operation: type === "ҚМЖ" ? "lesson_plan" : "open_lesson" },
+      });
+      logSafeError("Lareper lesson generation failed", error);
       if (error instanceof ApiError) throw error;
       throw new ApiError(
-        error instanceof OpenRouterError
-          ? openRouterErrorMessage(error, "text")
-          : "OpenRouter жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.",
-        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+        error instanceof LareperError
+          ? lareperErrorMessage(error, "text")
+          : "Lareper жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.",
+        error instanceof LareperError && (error.status === 402 || error.status === 429) ? error.status : 502,
       );
     }
   } catch (error) {

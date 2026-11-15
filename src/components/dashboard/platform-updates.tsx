@@ -5,7 +5,7 @@ const updates = [
   {
     icon: Sparkles,
     title: "OPEN LESSON AI генерациясы",
-    text: "Сервердегі OPENROUTER_API_KEY бапталғанда сабақ материалдарын жасаңыз.",
+    text: "Серверде Lareper API кілті мен қолжетімді модель бапталғанда сабақ материалдарын жасаңыз.",
     href: "/settings",
     color: "text-purple-600",
     bg: "bg-purple-50",
@@ -21,7 +21,7 @@ const updates = [
   {
     icon: LockKeyhole,
     title: "AI қауіпсіздігі",
-    text: "OpenRouter кілті серверде сақталады; Supabase миграциясы чат пен сурет қоймасын қосады.",
+    text: "Lareper API кілті серверде сақталады; Supabase миграциясы чат пен сурет қоймасын қосады.",
     href: "/settings",
     color: "text-blue-600",
     bg: "bg-blue-50",

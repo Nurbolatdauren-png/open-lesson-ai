@@ -9,7 +9,8 @@ import { saveBlob } from "@/lib/document-export";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const imageStatusSchema = z.object({
-  openRouterConfigured: z.boolean(),
+  aiConfigured: z.boolean(),
+  imageGenerationConfigured: z.boolean(),
   supabaseConfigured: z.boolean(),
 });
 const assetSchema = z.object({
@@ -43,7 +44,8 @@ export default function ImageGeneratorWorkspace() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [openRouterConfigured, setOpenRouterConfigured] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const [imageGenerationConfigured, setImageGenerationConfigured] = useState(false);
   const [supabaseConfigured, setSupabaseConfigured] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -77,7 +79,8 @@ export default function ImageGeneratorWorkspace() {
           const parsed = imageStatusSchema.safeParse(await response.json());
           if (!active) return;
           if (!response.ok || !parsed.success) throw new Error("AI конфигурациясының күйін анықтау мүмкін болмады.");
-          setOpenRouterConfigured(parsed.data.openRouterConfigured);
+          setAiConfigured(parsed.data.aiConfigured);
+          setImageGenerationConfigured(parsed.data.imageGenerationConfigured);
           setSupabaseConfigured(parsed.data.supabaseConfigured);
         })
         .catch((error: unknown) => {
@@ -212,9 +215,14 @@ export default function ImageGeneratorWorkspace() {
               Сурет жасау үшін <Link href="/ai-chat" className="font-bold text-[#244b36] underline">мұғалім аккаунтына кіріңіз</Link>.
             </p>
           )}
-          {userEmail && !openRouterConfigured && (
+          {userEmail && !aiConfigured && (
             <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Серверде OPENROUTER_API_KEY бапталмаған. Кілтті браузерге енгізбеңіз.
+              Сервердегі Lareper API конфигурациясы толық емес. Құпия кілтті браузерге енгізбеңіз.
+            </p>
+          )}
+          {userEmail && aiConfigured && !imageGenerationConfigured && (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Сурет жасау үшін Lareper қолдайтыны расталған OPENAI_IMAGE_MODEL мәнін серверге енгізіңіз. Бұл API бағытының жұмысын Баптаулардан тексеруге болады.
             </p>
           )}
           {userEmail && !supabaseConfigured && (
@@ -224,7 +232,7 @@ export default function ImageGeneratorWorkspace() {
           )}
           <button
             type="submit"
-            disabled={busy || !userEmail || !openRouterConfigured || !supabaseConfigured}
+            disabled={busy || !userEmail || !aiConfigured || !imageGenerationConfigured || !supabaseConfigured}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#244b36] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1b3c2a] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Sparkles size={18} />}
@@ -238,7 +246,7 @@ export default function ImageGeneratorWorkspace() {
           </div>
           <h2 className="font-bold text-navy">Қауіпсіз сақтау</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            OpenRouter кілті тек серверде қолданылады. Жасалған файлдар жеке қоймада сақталып, сілтемелері бір сағаттан соң жаңартылады.
+            Lareper API кілті тек серверде қолданылады. Жасалған файлдар жеке қоймада сақталып, сілтемелері бір сағаттан соң жаңартылады.
           </p>
           <div className="mt-5 space-y-2 text-xs text-slate-500">
             <p>Пайдаланушы: {userEmail || "аккаунтқа кірмеген"}</p>

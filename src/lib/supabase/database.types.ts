@@ -3,6 +3,162 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export interface Database {
   public: {
     Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          full_name: string;
+          avatar_path: string | null;
+          role: "super_admin" | "admin" | "teacher";
+          locale: string;
+          theme: string;
+          notification_preferences: Json;
+          created_at: string;
+          updated_at: string;
+          last_activity_at: string | null;
+        };
+        Insert: {
+          id: string;
+          full_name?: string;
+          avatar_path?: string | null;
+          role?: "super_admin" | "admin" | "teacher";
+          locale?: string;
+          theme?: string;
+          notification_preferences?: Json;
+          created_at?: string;
+          updated_at?: string;
+          last_activity_at?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      user_documents: {
+        Row: {
+          id: string;
+          user_id: string;
+          title: string;
+          document_type: string;
+          subject: string;
+          content: Json;
+          is_favorite: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          title: string;
+          document_type: string;
+          subject?: string;
+          content?: Json;
+          is_favorite?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["user_documents"]["Insert"]>;
+        Relationships: [];
+      };
+      support_conversations: {
+        Row: {
+          id: string;
+          user_id: string;
+          subject: string;
+          status: "open" | "closed";
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          subject: string;
+          status?: "open" | "closed";
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["support_conversations"]["Insert"]>;
+        Relationships: [];
+      };
+      support_messages: {
+        Row: {
+          id: string;
+          conversation_id: string;
+          sender_id: string;
+          body: string;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          conversation_id: string;
+          sender_id: string;
+          body: string;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["support_messages"]["Insert"]>;
+        Relationships: [];
+      };
+      notifications: {
+        Row: {
+          id: string;
+          user_id: string;
+          kind: string;
+          title: string;
+          body: string;
+          href: string | null;
+          metadata: Json;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          kind: string;
+          title: string;
+          body?: string;
+          href?: string | null;
+          metadata?: Json;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["notifications"]["Insert"]>;
+        Relationships: [];
+      };
+      activity_logs: {
+        Row: {
+          id: string;
+          actor_id: string | null;
+          action: string;
+          target_user_id: string | null;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          actor_id?: string | null;
+          action: string;
+          target_user_id?: string | null;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["activity_logs"]["Insert"]>;
+        Relationships: [];
+      };
+      platform_settings: {
+        Row: {
+          key: string;
+          value: Json;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          key: string;
+          value?: Json;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["platform_settings"]["Insert"]>;
+        Relationships: [];
+      };
       quiz_sessions: {
         Row: {
           id: string;
@@ -177,6 +333,35 @@ export interface Database {
           p_usage_metadata: Json;
         };
         Returns: string;
+      };
+      create_platform_notification: {
+        Args: {
+          p_user_id: string;
+          p_kind: string;
+          p_title: string;
+          p_body?: string;
+          p_href?: string | null;
+          p_metadata?: Json;
+        };
+        Returns: string;
+      };
+      create_support_conversation: {
+        Args: { p_subject: string; p_body: string };
+        Returns: string;
+      };
+      notify_platform_admins: {
+        Args: {
+          p_kind: string;
+          p_title: string;
+          p_body?: string;
+          p_href?: string | null;
+          p_metadata?: Json;
+        };
+        Returns: number;
+      };
+      get_platform_analytics: {
+        Args: { p_days?: number };
+        Returns: Json;
       };
     };
     Enums: Record<string, never>;
