@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
-import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
+import {
+  isOpenRouterConfigured,
+  OPENROUTER_TEXT_MODEL,
+  openRouterCompletionText,
+  openRouterErrorMessage,
+  OpenRouterError,
+  readOpenRouterJson,
+  requestOpenRouter,
+} from "@/lib/ai/openrouter";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
@@ -20,26 +28,6 @@ const outputSchema = z.object({
     content: z.string().trim().min(20).max(10000),
   })).min(1).max(20),
 });
-
-const responseJsonSchema = {
-  type: "OBJECT",
-  properties: {
-    sections: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          title: { type: "STRING" },
-          content: { type: "STRING" },
-        },
-        required: ["title", "content"],
-        propertyOrdering: ["title", "content"],
-      },
-    },
-  },
-  required: ["sections"],
-  propertyOrdering: ["sections"],
-};
 
 function validateRequiredFields(type: "presentation" | "tasks" | "quiz", form: Record<string, string>) {
   const required = type === "presentation"
@@ -79,8 +67,8 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      throw new ApiError("Gemini API кілті жоқ. GEMINI_API_KEY мәнін .env.local файлына қосыңыз.", 503);
+    if (!isOpenRouterConfigured()) {
+      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -95,22 +83,22 @@ export async function POST(request: Request) {
     validateRequiredFields(type, form);
     const count = expectedCount(type, form);
 
-    const usage = await startAiUsage(supabase, user.id, GEMINI_TEXT_MODEL, type, { count });
+    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, type, { count });
 
     try {
-      const response = await getGeminiClient().models.generateContent({
-        model: GEMINI_TEXT_MODEL,
-        contents: promptFor(type, form, count),
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema,
-          maxOutputTokens: 8192,
-          abortSignal: AbortSignal.timeout(90_000),
-          systemInstruction: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks"),
-        },
-      });
-      if (!response.text) throw new Error("Gemini бос жауап қайтарды.");
-      const output = outputSchema.parse(JSON.parse(response.text));
+      const response = await requestOpenRouter("chat/completions", {
+        model: OPENROUTER_TEXT_MODEL,
+        messages: [
+          { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks") },
+          { role: "user", content: promptFor(type, form, count) },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.3,
+      }, AbortSignal.timeout(90_000));
+      const text = openRouterCompletionText(await readOpenRouterJson(response));
+      if (!text) throw new Error("OpenRouter бос жауап қайтарды.");
+      const output = outputSchema.parse(JSON.parse(text));
       if (output.sections.length !== count) {
         throw new Error(`Күтілгені ${count}, алынғаны ${output.sections.length} материал.`);
       }
@@ -130,9 +118,14 @@ export async function POST(request: Request) {
         .update({ status: "failed" })
         .eq("id", usage.id)
         .eq("teacher_id", user.id);
-      logSafeError("Gemini structured generation failed", error);
+      logSafeError("OpenRouter structured generation failed", error);
       if (error instanceof ApiError) throw error;
-      throw new ApiError("Gemini талапқа сай материал жасай алмады. Форманы нақтылап, қайта көріңіз.", 502);
+      throw new ApiError(
+        error instanceof OpenRouterError
+          ? openRouterErrorMessage(error, "text")
+          : "OpenRouter талапқа сай материал жасай алмады. Форманы нақтылап, қайта көріңіз.",
+        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+      );
     }
   } catch (error) {
     return errorResponse(error);

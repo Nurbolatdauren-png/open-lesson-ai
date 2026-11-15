@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
-import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
+import {
+  isOpenRouterConfigured,
+  OPENROUTER_TEXT_MODEL,
+  openRouterCompletionText,
+  openRouterErrorMessage,
+  OpenRouterError,
+  readOpenRouterJson,
+  requestOpenRouter,
+} from "@/lib/ai/openrouter";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
@@ -33,7 +41,7 @@ const outputSchema = z.object({
 
 function assertQuality(stages: z.infer<typeof stageSchema>[], duration: number) {
   if (stages.reduce((sum, stage) => sum + stage.minutes, 0) !== duration) {
-    throw new ApiError("Gemini кезеңдерінің минуттары жалпы сабақ ұзақтығына тең емес. Қайта генерациялаңыз.", 502);
+    throw new ApiError("AI кезеңдерінің минуттары жалпы сабақ ұзақтығына тең емес. Қайта генерациялаңыз.", 502);
   }
   const phases = new Set(stages.map((stage) => stage.phase));
   if (phases.size !== 3) {
@@ -65,8 +73,8 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      throw new ApiError("Gemini API кілті жоқ. GEMINI_API_KEY мәнін .env.local файлына қосыңыз.", 503);
+    if (!isOpenRouterConfigured()) {
+      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -83,27 +91,27 @@ export async function POST(request: Request) {
       : lessonFormSchema.parse(form).duration;
 
     const operation = type === "ҚМЖ" ? "lesson_plan" : "open_lesson";
-    const usage = await startAiUsage(supabase, user.id, GEMINI_TEXT_MODEL, operation, { type });
+    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, operation, { type });
 
     try {
-      const response = await getGeminiClient().models.generateContent({
-        model: GEMINI_TEXT_MODEL,
-        contents: buildPrompt(type, form, duration),
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(outputSchema),
-          maxOutputTokens: 8192,
-          abortSignal: AbortSignal.timeout(90_000),
-          systemInstruction: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson"),
-        },
-      });
-      if (!response.text) throw new Error("Gemini бос жауап қайтарды.");
-      const generated = outputSchema.parse(JSON.parse(response.text));
+      const response = await requestOpenRouter("chat/completions", {
+        model: OPENROUTER_TEXT_MODEL,
+        messages: [
+          { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson") },
+          { role: "user", content: buildPrompt(type, form, duration) },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.3,
+      }, AbortSignal.timeout(90_000));
+      const text = openRouterCompletionText(await readOpenRouterJson(response));
+      if (!text) throw new Error("OpenRouter бос жауап қайтарды.");
+      const generated = outputSchema.parse(JSON.parse(text));
       assertQuality(generated.stages, duration);
 
       const sourceNotice = form.sourceName
-        ? `Жоспар мұғалім берген «${form.sourceName}» материалы мен Gemini көмегімен әзірленді. Нақты деректерді сабақ алдында тексеріңіз.`
-        : "Жоспар Gemini көмегімен әзірленді. Нақты деректерді сенімді дереккөзбен тексеріңіз.";
+        ? `Жоспар мұғалім берген «${form.sourceName}» материалы мен AI көмегімен әзірленді. Нақты деректерді сабақ алдында тексеріңіз.`
+        : "Жоспар AI көмегімен әзірленді. Нақты деректерді сенімді дереккөзбен тексеріңіз.";
       let document:
         | z.infer<typeof lessonPlanDocumentSchema>
         | z.infer<typeof openLessonDocumentSchema>;
@@ -156,9 +164,14 @@ export async function POST(request: Request) {
       return Response.json({ document });
     } catch (error) {
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
-      logSafeError("Gemini lesson generation failed", error);
+      logSafeError("OpenRouter lesson generation failed", error);
       if (error instanceof ApiError) throw error;
-      throw new ApiError("Gemini жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.", 502);
+      throw new ApiError(
+        error instanceof OpenRouterError
+          ? openRouterErrorMessage(error, "text")
+          : "OpenRouter жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.",
+        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+      );
     }
   } catch (error) {
     return errorResponse(error);

@@ -9,7 +9,7 @@ import { saveBlob } from "@/lib/document-export";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const imageStatusSchema = z.object({
-  geminiConfigured: z.boolean(),
+  openRouterConfigured: z.boolean(),
   supabaseConfigured: z.boolean(),
 });
 const assetSchema = z.object({
@@ -43,7 +43,7 @@ export default function ImageGeneratorWorkspace() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [openRouterConfigured, setOpenRouterConfigured] = useState(false);
   const [supabaseConfigured, setSupabaseConfigured] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -77,7 +77,7 @@ export default function ImageGeneratorWorkspace() {
           const parsed = imageStatusSchema.safeParse(await response.json());
           if (!active) return;
           if (!response.ok || !parsed.success) throw new Error("AI конфигурациясының күйін анықтау мүмкін болмады.");
-          setGeminiConfigured(parsed.data.geminiConfigured);
+          setOpenRouterConfigured(parsed.data.openRouterConfigured);
           setSupabaseConfigured(parsed.data.supabaseConfigured);
         })
         .catch((error: unknown) => {
@@ -151,7 +151,7 @@ export default function ImageGeneratorWorkspace() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <header className="space-y-2">
-        <p className="text-sm font-bold uppercase tracking-[0.12em] text-[#56704f]">Gemini сурет студиясы</p>
+        <p className="text-sm font-bold uppercase tracking-[0.12em] text-[#56704f]">OPEN LESSON AI сурет студиясы</p>
         <h1 className="text-3xl font-extrabold tracking-tight text-navy">Оқу суретін жасау</h1>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
           Сабаққа арналған көрнекілікті сипаттап, стиль мен пішімді таңдаңыз. Дайын сурет жеке Supabase қоймасында сақталады.
@@ -212,9 +212,9 @@ export default function ImageGeneratorWorkspace() {
               Сурет жасау үшін <Link href="/ai-chat" className="font-bold text-[#244b36] underline">мұғалім аккаунтына кіріңіз</Link>.
             </p>
           )}
-          {userEmail && !geminiConfigured && (
+          {userEmail && !openRouterConfigured && (
             <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Серверде GEMINI_API_KEY бапталмаған. Кілтті браузерге енгізбеңіз.
+              Серверде OPENROUTER_API_KEY бапталмаған. Кілтті браузерге енгізбеңіз.
             </p>
           )}
           {userEmail && !supabaseConfigured && (
@@ -224,11 +224,11 @@ export default function ImageGeneratorWorkspace() {
           )}
           <button
             type="submit"
-            disabled={busy || !userEmail || !geminiConfigured || !supabaseConfigured}
+            disabled={busy || !userEmail || !openRouterConfigured || !supabaseConfigured}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#244b36] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1b3c2a] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Sparkles size={18} />}
-            {busy ? "Сурет жасалып жатыр..." : "Gemini арқылы сурет жасау"}
+            {busy ? "Сурет жасалып жатыр..." : "OPEN LESSON AI арқылы сурет жасау"}
           </button>
         </form>
 
@@ -238,7 +238,7 @@ export default function ImageGeneratorWorkspace() {
           </div>
           <h2 className="font-bold text-navy">Қауіпсіз сақтау</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Gemini кілті тек серверде қолданылады. Жасалған файлдар жеке қоймада сақталып, сілтемелері бір сағаттан соң жаңартылады.
+            OpenRouter кілті тек серверде қолданылады. Жасалған файлдар жеке қоймада сақталып, сілтемелері бір сағаттан соң жаңартылады.
           </p>
           <div className="mt-5 space-y-2 text-xs text-slate-500">
             <p>Пайдаланушы: {userEmail || "аккаунтқа кірмеген"}</p>

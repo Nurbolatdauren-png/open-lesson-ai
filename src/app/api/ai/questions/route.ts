@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
-import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
+import {
+  isOpenRouterConfigured,
+  OPENROUTER_TEXT_MODEL,
+  openRouterCompletionText,
+  openRouterErrorMessage,
+  OpenRouterError,
+  readOpenRouterJson,
+  requestOpenRouter,
+} from "@/lib/ai/openrouter";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { quizQuestionSchema, quizSetupSchema } from "@/lib/education";
 import { QuestionGenerationError, validateSourceQuestions } from "@/lib/question-generator";
@@ -31,8 +39,8 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      throw new ApiError("Gemini API кілті жоқ. GEMINI_API_KEY мәнін .env.local файлына қосыңыз.", 503);
+    if (!isOpenRouterConfigured()) {
+      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -55,24 +63,24 @@ export async function POST(request: Request) {
       throw new ApiError("Оқу материалынан тақырыпқа қатысты сөз табылмады. Тақырыпты не дереккөзді тексеріңіз.", 400);
     }
 
-    const usage = await startAiUsage(supabase, user.id, GEMINI_TEXT_MODEL, "questions", {
+    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, "questions", {
       count: setup.questionCount,
     });
 
     try {
-      const response = await getGeminiClient().models.generateContent({
-        model: GEMINI_TEXT_MODEL,
-        contents: buildPrompt(setup),
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(outputSchema),
-          maxOutputTokens: 8192,
-          abortSignal: AbortSignal.timeout(90_000),
-          systemInstruction: getAiSystemInstruction("tasks"),
-        },
-      });
-      if (!response.text) throw new Error("Gemini бос жауап қайтарды.");
-      const output = outputSchema.parse(JSON.parse(response.text));
+      const response = await requestOpenRouter("chat/completions", {
+        model: OPENROUTER_TEXT_MODEL,
+        messages: [
+          { role: "system", content: getAiSystemInstruction("tasks") },
+          { role: "user", content: buildPrompt(setup) },
+        ],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.2,
+      }, AbortSignal.timeout(90_000));
+      const text = openRouterCompletionText(await readOpenRouterJson(response));
+      if (!text) throw new Error("OpenRouter бос жауап қайтарды.");
+      const output = outputSchema.parse(JSON.parse(text));
       if (output.questions.length !== setup.questionCount) {
         throw new QuestionGenerationError(`Күтілгені ${setup.questionCount}, алынғаны ${output.questions.length} сұрақ.`);
       }
@@ -92,11 +100,15 @@ export async function POST(request: Request) {
       return Response.json({ questions });
     } catch (error) {
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
-      logSafeError("Gemini question generation failed", error);
+      logSafeError("OpenRouter question generation failed", error);
       if (error instanceof ApiError) throw error;
       throw new ApiError(
-        error instanceof QuestionGenerationError ? error.message : "Gemini дереккөзге сай сұрақ жасай алмады. Материал мен оқу мақсатын нақтылаңыз.",
-        502,
+        error instanceof QuestionGenerationError
+          ? error.message
+          : error instanceof OpenRouterError
+            ? openRouterErrorMessage(error, "text")
+            : "OpenRouter дереккөзге сай сұрақ жасай алмады. Материал мен оқу мақсатын нақтылаңыз.",
+        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
       );
     }
   } catch (error) {

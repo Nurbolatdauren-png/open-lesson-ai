@@ -182,16 +182,16 @@ export default function QuestionsWorkspace() {
         body: JSON.stringify({ setup }),
       });
       const result: unknown = await response.json();
-      if (!response.ok) throw new Error(readError(result, "Gemini сұрақтарын құрастыру мүмкін болмады."));
+      if (!response.ok) throw new Error(readError(result, "Сұрақтарды құрастыру мүмкін болмады."));
       const generatedResult = result && typeof result === "object" && "questions" in result
         ? quizQuestionSchema.array().safeParse(result.questions)
         : null;
-      if (!generatedResult?.success) throw new Error("Gemini сұрақтары жарамсыз құрылымда қайтарылды.");
+      if (!generatedResult?.success) throw new Error("Сұрақтар жарамсыз құрылымда қайтарылды.");
       const generated = generatedResult.data;
       setQuestions(generated);
       setSavedId(editId && existing ? existing.id : null);
       setSession(null);
-      notify(`${generated.length} сұрақ Gemini көмегімен және дереккөз дәлелімен құрылды.`);
+      notify(`${generated.length} сұрақ OPEN LESSON AI көмегімен және дереккөз дәлелімен құрылды.`);
     } catch (error) {
       if (error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)) {
         notify(typeof error.issues[0]?.message === "string" ? error.issues[0].message : "Форма деректерін тексеріңіз.");

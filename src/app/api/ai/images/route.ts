@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { getGeminiClient, GEMINI_IMAGE_MODEL } from "@/lib/ai/gemini";
+import {
+  isOpenRouterConfigured,
+  OPENROUTER_IMAGE_MODEL,
+  openRouterErrorMessage,
+  OpenRouterError,
+  readOpenRouterJson,
+  requestOpenRouter,
+} from "@/lib/ai/openrouter";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
@@ -13,6 +20,12 @@ const requestSchema = z.object({
 
 const imageBucket = "generated-images";
 const maxImageBytes = 10 * 1024 * 1024;
+const imageResponseSchema = z.object({
+  data: z.array(z.object({
+    b64_json: z.string().min(1),
+    media_type: z.string().optional(),
+  })).min(1),
+});
 const mimeExtensions: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -85,8 +98,8 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      throw new ApiError("Сурет генерациясы үшін серверге GEMINI_API_KEY қосыңыз.", 503);
+    if (!isOpenRouterConfigured()) {
+      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -98,25 +111,20 @@ export async function POST(request: Request) {
     const parsed = requestSchema.safeParse(raw);
     if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message || "Сурет сипаттамасын тексеріңіз.", 400);
     const { prompt, style, aspectRatio } = parsed.data;
-    const usage = await startAiUsage(supabase, user.id, GEMINI_IMAGE_MODEL, "image_generation", { aspectRatio });
+    const usage = await startAiUsage(supabase, user.id, OPENROUTER_IMAGE_MODEL, "image_generation", { aspectRatio });
 
     try {
-      const interaction = await getGeminiClient().interactions.create({
-        model: GEMINI_IMAGE_MODEL,
-        input: `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте сутаңба болмасын.`,
-        response_format: {
-          type: "image",
-          mime_type: "image/png",
-          aspect_ratio: aspectRatio,
-          image_size: "1K",
-          delivery: "inline",
-        },
-      }, { timeout_ms: 120_000 });
-      const mimeType = interaction.output_image?.mime_type || "image/png";
-      const imageData = interaction.output_image?.data;
-      if (!imageData || !mimeExtensions[mimeType]) {
-        throw new Error("Сурет моделі қолдау көрсетілетін кескін қайтармады.");
-      }
+      const response = await requestOpenRouter("images", {
+        model: OPENROUTER_IMAGE_MODEL,
+        prompt: `Қазақстан мұғаліміне арналған, оқу материалында қолдануға жарамды сурет жаса. Стиль: ${style}. Негізгі сипаттама: ${prompt}. Суретте сутаңба болмасын.`,
+        aspect_ratio: aspectRatio,
+        n: 1,
+      }, AbortSignal.timeout(120_000));
+      const imageResult = imageResponseSchema.parse(await readOpenRouterJson(response));
+      const image = imageResult.data[0];
+      const mimeType = (image.media_type || "image/png").split(";")[0].trim().toLowerCase();
+      const imageData = image.b64_json;
+      if (!mimeExtensions[mimeType]) throw new Error("Сурет моделі қолдау көрсетілетін кескін қайтармады.");
       const bytes = Buffer.from(imageData, "base64");
       if (bytes.length > maxImageBytes || !isValidImage(bytes, mimeType)) {
         throw new Error("Жасалған суреттің өлшемі немесе файл пішімі жарамсыз.");
@@ -147,7 +155,7 @@ export async function POST(request: Request) {
           title,
           storage_path: storagePath,
           prompt,
-          model: GEMINI_IMAGE_MODEL,
+          model: OPENROUTER_IMAGE_MODEL,
           metadata: { mimeType, aspectRatio, style, byteLength: bytes.length },
         })
         .select("id, title, prompt, storage_path, metadata, created_at")
@@ -194,23 +202,23 @@ export async function POST(request: Request) {
         if (cleanupError) logSafeError("Supabase generated image cleanup failed", cleanupError);
       }
       if (error instanceof ApiError) throw error;
-      logSafeError("Gemini image generation failed", error);
+      logSafeError("OpenRouter image generation failed", error);
       if (error instanceof Error && error.message === "Сурет моделі қолдау көрсетілетін кескін қайтармады.") {
         throw new ApiError(error.message, 502);
+      }
+      if (error instanceof OpenRouterError) {
+        throw new ApiError(
+          openRouterErrorMessage(error, "image"),
+          error.status === 402 || error.status === 429 ? error.status : 502,
+        );
       }
       const code = error && typeof error === "object" && "status" in error
         ? String(error.status)
         : error && typeof error === "object" && "code" in error && typeof error.code === "string"
           ? error.code
           : null;
-      if (code === "401" || code === "403" || code === "PERMISSION_DENIED") {
-        throw new ApiError("Gemini кілті қабылданбады немесе сурет моделіне рұқсат жоқ.", 502);
-      }
-      if (code === "429" || code === "RESOURCE_EXHAUSTED") {
-        throw new ApiError("Gemini квотасы немесе сұрау лимиті таусылды. Кейінірек қайталаңыз.", 429);
-      }
-      if (code) throw new ApiError(`Gemini сурет генерациясы сәтсіз аяқталды (код: ${code}).`, 502);
-      throw new ApiError("Gemini сурет генерациясы сәтсіз аяқталды. Сервер журналындағы диагностиканы тексеріңіз.", 502);
+      if (code) throw new ApiError(`OpenRouter сурет генерациясы сәтсіз аяқталды (код: ${code}).`, 502);
+      throw new ApiError("OpenRouter сурет генерациясы сәтсіз аяқталды. Кейінірек қайталаңыз.", 502);
     }
   } catch (error) {
     return errorResponse(error);

@@ -100,7 +100,7 @@ export default function AiChatWorkspace() {
   const [busy, setBusy] = useState(false);
   const [pageBusy, setPageBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
+  const [openRouterConfigured, setOpenRouterConfigured] = useState<boolean | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -138,11 +138,11 @@ export default function AiChatWorkspace() {
     let active = true;
     fetch("/api/ai/status")
       .then((response) => response.json())
-      .then((result: { geminiConfigured?: boolean }) => {
-        if (active) setGeminiConfigured(result.geminiConfigured === true);
+      .then((result: { openRouterConfigured?: boolean }) => {
+        if (active) setOpenRouterConfigured(result.openRouterConfigured === true);
       })
       .catch(() => {
-        if (active) setGeminiConfigured(false);
+        if (active) setOpenRouterConfigured(false);
       });
 
     if (!supabase) {
@@ -276,7 +276,7 @@ export default function AiChatWorkspace() {
             } else if (eventName === "error") {
               const details = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
                 ? payload.message
-                : "Gemini жауабын алу мүмкін болмады.";
+                : "OpenRouter жауабын алу мүмкін болмады.";
               setErrorMessage(details);
             } else if (eventName === "done") {
               complete = true;
@@ -387,7 +387,7 @@ export default function AiChatWorkspace() {
             {authMode === "signIn" ? "Аккаунтқа кіру" : "Мұғалім ретінде тіркелу"}
           </button>
           {!supabase && <p className="text-xs leading-5 text-amber-700">Supabase-тың Publishable Key және URL параметрлерін .env.local файлына қосыңыз.</p>}
-          <p className="text-xs leading-5 text-slate-500">Gemini API кілті браузерге жіберілмейді; нақты генерация үшін сервердегі <code>GEMINI_API_KEY</code> қажет.</p>
+          <p className="text-xs leading-5 text-slate-500">OpenRouter API кілті браузерге жіберілмейді; нақты генерация үшін сервердегі <code>OPENROUTER_API_KEY</code> қажет.</p>
         </form>
       </div>
     );
@@ -435,7 +435,7 @@ export default function AiChatWorkspace() {
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EDF1E9] text-[#244B36]"><Bot size={19} /></div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold text-navy">{activeTitle || "AI Ассистент"}</h1>
-              <p className="text-[11px] text-slate-500">{geminiConfigured ? "Gemini серверде бапталған" : "Gemini кілті бапталмаған"}</p>
+              <p className="text-[11px] text-slate-500">{openRouterConfigured ? "OpenRouter серверде бапталған" : "OpenRouter кілті бапталмаған"}</p>
             </div>
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-500">
@@ -449,9 +449,9 @@ export default function AiChatWorkspace() {
           </label>
         </header>
 
-        {!geminiConfigured && (
+        {!openRouterConfigured && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:px-6">
-            <span>Нақты жауап алу үшін серверде Gemini API кілтін баптау қажет. Demo жауап қолданылмайды.</span>
+            <span>Нақты жауап алу үшін серверде OpenRouter API кілтін баптау қажет. Demo жауап қолданылмайды.</span>
             <Link href="/settings" className="font-semibold underline underline-offset-2">Баптауды көру</Link>
           </div>
         )}
@@ -463,10 +463,10 @@ export default function AiChatWorkspace() {
             <div className="mx-auto flex max-w-[700px] flex-col items-center py-8 text-center sm:py-14">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E4E7E0] bg-[#EDF1E9] text-[#244B36]"><WandSparkles size={24} /></div>
               <h2 className="mt-5 text-xl font-semibold tracking-tight text-navy">Сабаққа дайындықты бірге бастаңыз</h2>
-              <p className="mt-2 max-w-lg text-sm leading-6 text-slate-500">Пән, сынып, тақырып және оқу мақсатын жазыңыз. Жауап Gemini арқылы серверде жасалып, диалогыңыз аккаунтыңызда сақталады.</p>
+              <p className="mt-2 max-w-lg text-sm leading-6 text-slate-500">Пән, сынып, тақырып және оқу мақсатын жазыңыз. Жауап OpenRouter арқылы серверде жасалып, диалогыңыз аккаунтыңызда сақталады.</p>
               <div className="mt-6 grid w-full gap-2 text-left sm:grid-cols-3">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => void sendMessage(undefined, suggestion)} disabled={!geminiConfigured} className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600 transition hover:border-[#78866A] hover:bg-[#F6F7F4] disabled:cursor-not-allowed disabled:opacity-50">{suggestion}</button>
+                  <button key={suggestion} type="button" onClick={() => void sendMessage(undefined, suggestion)} disabled={!openRouterConfigured} className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600 transition hover:border-[#78866A] hover:bg-[#F6F7F4] disabled:cursor-not-allowed disabled:opacity-50">{suggestion}</button>
                 ))}
               </div>
             </div>
@@ -490,7 +490,7 @@ export default function AiChatWorkspace() {
         {errorMessage && (
           <div role="alert" className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 sm:mx-6">
             <span>{errorMessage}</span>
-            {!geminiConfigured && <Link href="/settings" className="font-semibold underline">Қажетті баптаулар</Link>}
+            {!openRouterConfigured && <Link href="/settings" className="font-semibold underline">Қажетті баптаулар</Link>}
           </div>
         )}
 
@@ -507,7 +507,7 @@ export default function AiChatWorkspace() {
               {busy ? (
                 <button type="button" onClick={() => abortRef.current?.abort()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Square size={12} /> Тоқтату</button>
               ) : (
-                <button type="submit" disabled={!input.trim() || !geminiConfigured} aria-label="Хабарлама жіберу" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#244B36] text-white hover:bg-[#1A3928] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={17} /></button>
+                <button type="submit" disabled={!input.trim() || !openRouterConfigured} aria-label="Хабарлама жіберу" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#244B36] text-white hover:bg-[#1A3928] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={17} /></button>
               )}
             </div>
           </div>

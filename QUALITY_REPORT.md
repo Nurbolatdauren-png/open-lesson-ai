@@ -4,19 +4,19 @@
 
 - `npx tsc --noEmit` — passed.
 - `npm run lint` — passed.
-- `npm run build` — passed after the Gemini image and chat fixes; Next.js generated all app routes, including `/image-generator` and the AI API endpoints.
+- `npm run build` — passed after the OpenRouter migration; Next.js generated all app routes, including `/image-generator` and the AI API endpoints.
 - Local route smoke test: `/tasks` and `/image-generator` returned HTTP 200.
 - Auth-gated endpoint smoke test: unauthenticated requests to conversations, image generation, and question generation returned HTTP 401 as expected.
-- After the owner supplied a Gemini key, it was added only to ignored `.env.local`; `/api/ai/status` now returns `geminiConfigured: true` and `supabaseConfigured: true`. The key value was not included in client bundles. These checks confirm configuration presence, not key validity or Supabase connectivity.
+- `OPENROUTER_API_KEY` is configured only in ignored `.env.local`; a scan of generated client JavaScript found no key value.
 - The AI chat request schema now accepts `conversationId: null`, which the client sends when starting a new conversation.
-- Image generation now uses the Gemini Interactions API and processes inline image output; image data is validated before upload, and failed database writes trigger best-effort Storage cleanup.
+- Image generation now uses OpenRouter's dedicated Images API; image data is validated before upload, and failed database writes trigger best-effort Storage cleanup.
 - The repair migration is `supabase/migrations/20261115010000_ai_usage_storage_repair.sql`. It is additive/idempotent and preserves existing tables and rows. Apply the base AI migration `20261115000000_ai_workspace.sql` first.
 - PPTX generator smoke test produced a valid ZIP archive with `ppt/presentation.xml` and three slide XML files. This did not test rendering in PowerPoint or LibreOffice.
 - Browser smoke test rendered the image-generation page and its login/configuration states.
 
 ## Blocked end-to-end checks
 
-- Real Gemini chat, lesson, question, task, presentation, or image generation has not been exercised. It still requires a teacher session and the AI Supabase migration; key validity/model access also remain unverified.
+- Real OpenRouter chat, lesson, question, task, presentation, or image generation has not been exercised. It requires a teacher session and the AI Supabase migration; key validity/model access remain unverified.
 - The Supabase CLI and production service-role access were unavailable. The production schema, migration history, RLS policies, and bucket settings could not be inspected, and neither migration has been run against the production database.
 - Authenticated Supabase chat and image persistence are blocked until the migrations are applied and a teacher account is used for testing.
 - Realtime quiz behavior still requires the existing quiz migration, Supabase Realtime configuration, and the server-only `SUPABASE_SERVICE_ROLE_KEY` for the endpoints that use it.

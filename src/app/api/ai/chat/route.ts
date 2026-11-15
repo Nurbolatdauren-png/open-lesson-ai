@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
-import { getGeminiClient, GEMINI_TEXT_MODEL } from "@/lib/ai/gemini";
+import {
+  isOpenRouterConfigured,
+  OPENROUTER_TEXT_MODEL,
+  openRouterErrorMessage,
+  OpenRouterError,
+  readOpenRouterStream,
+  requestOpenRouter,
+} from "@/lib/ai/openrouter";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { logSafeError } from "@/lib/supabase/diagnostics";
@@ -21,8 +28,8 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
-    if (!process.env.GEMINI_API_KEY?.trim()) {
-      throw new ApiError("Gemini API кілті жоқ. GEMINI_API_KEY мәнін .env.local файлына қосыңыз.", 503);
+    if (!isOpenRouterConfigured()) {
+      throw new ApiError("Серверде OPENROUTER_API_KEY бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -72,7 +79,7 @@ export async function POST(request: Request) {
       .limit(40);
     if (historyError) throw new ApiError("Диалог тарихын оқу мүмкін болмады.", 503);
 
-    const usage = await startAiUsage(supabase, user.id, GEMINI_TEXT_MODEL, "chat", { mode });
+    const usage = await startAiUsage(supabase, user.id, OPENROUTER_TEXT_MODEL, "chat", { mode });
 
     const { data: userMessage, error: userMessageError } = await supabase.from("ai_messages").insert({
       conversation_id: id,
@@ -88,32 +95,40 @@ export async function POST(request: Request) {
       throw new ApiError("Хабарламаны сақтау мүмкін болмады.", 503);
     }
 
-    const history = (priorMessages || []).map((item) => ({
-      role: item.role === "assistant" ? "model" : "user",
-      parts: [{ text: item.content }],
-    }));
-    history.push({ role: "user", parts: [{ text: message }] });
+    const messages = [
+      { role: "system", content: getAiSystemInstruction(mode) },
+      ...(priorMessages || []).map((item) => ({
+        role: item.role === "assistant" ? "assistant" : "user",
+        content: item.content,
+      })),
+      { role: "user", content: message },
+    ];
 
     const abortController = new AbortController();
     const onAbort = () => abortController.abort(request.signal.reason);
     request.signal.addEventListener("abort", onAbort, { once: true });
 
-    let generation: AsyncGenerator<{ text?: string | undefined }>;
+    let generation: ReadableStream<Uint8Array>;
     try {
-      generation = await getGeminiClient().models.generateContentStream({
-        model: GEMINI_TEXT_MODEL,
-        contents: history,
-        config: {
-          systemInstruction: getAiSystemInstruction(mode),
-          maxOutputTokens: 4096,
-          abortSignal: abortController.signal,
-        },
-      });
-    } catch {
+      const response = await requestOpenRouter("chat/completions", {
+        model: OPENROUTER_TEXT_MODEL,
+        messages,
+        stream: true,
+        max_tokens: 4096,
+      }, abortController.signal);
+      if (!response.body) throw new Error("OpenRouter ағындық жауап қайтармады.");
+      generation = response.body;
+    } catch (error) {
       request.signal.removeEventListener("abort", onAbort);
       await supabase.from("ai_messages").update({ status: "failed" }).eq("id", userMessage.id).eq("teacher_id", user.id);
       await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
-      throw new ApiError("Gemini сұрауын бастау мүмкін болмады. API кілтін, модель қолжетімділігін және квотаны тексеріңіз.", 502);
+      logSafeError("OpenRouter chat request failed", error);
+      throw new ApiError(
+        error instanceof OpenRouterError
+          ? openRouterErrorMessage(error, "chat")
+          : "OpenRouter сұрауын бастау мүмкін болмады. Кейінірек қайталаңыз.",
+        error instanceof OpenRouterError && (error.status === 402 || error.status === 429) ? error.status : 502,
+      );
     }
 
     const conversation = id;
@@ -124,9 +139,8 @@ export async function POST(request: Request) {
         let responseText = "";
         try {
           controller.enqueue(encoder.encode(sse("meta", { conversationId: conversation })));
-          for await (const chunk of generation) {
+          for await (const text of readOpenRouterStream(generation, abortController.signal)) {
             if (abortController.signal.aborted || cancelled) break;
-            const text = chunk.text || "";
             if (!text) continue;
             responseText += text;
             controller.enqueue(encoder.encode(sse("token", { text })));
@@ -135,7 +149,7 @@ export async function POST(request: Request) {
             await supabase.from("ai_usage_logs").update({ status: "cancelled" }).eq("id", usage.id);
             return;
           }
-          if (!responseText.trim()) throw new Error("Gemini бос жауап қайтарды.");
+          if (!responseText.trim()) throw new Error("OpenRouter бос жауап қайтарды.");
 
           const { error: saveError } = await supabase.from("ai_messages").insert({
             conversation_id: conversation,
@@ -144,7 +158,7 @@ export async function POST(request: Request) {
             content: responseText,
             status: "complete",
             attachments: [],
-            metadata: { model: GEMINI_TEXT_MODEL },
+            metadata: { model: OPENROUTER_TEXT_MODEL },
           });
           if (saveError) throw new Error("AI жауабы жасалды, бірақ Supabase-та сақталмады.");
 
@@ -157,10 +171,12 @@ export async function POST(request: Request) {
           controller.close();
         } catch (error) {
           await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
-          logSafeError("Gemini chat stream failed", error);
+          logSafeError("OpenRouter chat stream failed", error);
           if (!cancelled) {
             controller.enqueue(encoder.encode(sse("error", {
-              message: error instanceof Error ? error.message : "Gemini жауабын алу мүмкін болмады.",
+              message: error instanceof OpenRouterError
+                ? openRouterErrorMessage(error, "chat")
+                : "OpenRouter жауабын алу мүмкін болмады. Кейінірек қайталаңыз.",
             })));
             controller.close();
           }

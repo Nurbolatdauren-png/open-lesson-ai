@@ -4,8 +4,8 @@ import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 const updates = [
   {
     icon: Sparkles,
-    title: "Gemini генерациясы",
-    text: "Сервердегі GEMINI_API_KEY бапталғанда сабақ материалдарын жасаңыз.",
+    title: "OPEN LESSON AI генерациясы",
+    text: "Сервердегі OPENROUTER_API_KEY бапталғанда сабақ материалдарын жасаңыз.",
     href: "/settings",
     color: "text-purple-600",
     bg: "bg-purple-50",
@@ -21,7 +21,7 @@ const updates = [
   {
     icon: LockKeyhole,
     title: "AI қауіпсіздігі",
-    text: "Gemini кілті серверде сақталады; Supabase миграциясы чат пен сурет қоймасын қосады.",
+    text: "OpenRouter кілті серверде сақталады; Supabase миграциясы чат пен сурет қоймасын қосады.",
     href: "/settings",
     color: "text-blue-600",
     bg: "bg-blue-50",

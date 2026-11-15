@@ -68,7 +68,7 @@ export const quickActions: QuickAction[] = [
   {
     id: 7,
     title: "Оқу суретін жасау",
-    description: "Gemini арқылы сабаққа арналған көрнекілік жасаңыз",
+    description: "OPEN LESSON AI арқылы сабаққа арналған көрнекілік жасаңыз",
     icon: ImagePlus,
     color: "text-emerald-700",
     bg: "bg-emerald-50",

@@ -43,7 +43,7 @@ export default function SettingsPage() {
         </div>
         <div className="border-t border-slate-100 pt-5">
           <h2 className="text-lg font-bold text-navy">Деректер мен құпиялылық</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Жергілікті жобалар браузердің LocalStorage жадында сақталады; файлдан мәтін шығару кезінде файл осы платформаның API серверіне өңдеуге жіберіледі. AI сұраулары Gemini-ге тек серверден жіберіледі; Gemini API кілтін сервердің .env.local файлына енгізу қажет. Realtime тест ашылғанда сұрақтар мен жауап кілті мұғалімнің Supabase жобасында сақталады.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Жергілікті жобалар браузердің LocalStorage жадында сақталады; файлдан мәтін шығару кезінде файл осы платформаның API серверіне өңдеуге жіберіледі. AI сұраулары OpenRouter-ге тек серверден жіберіледі; құпия OPENROUTER_API_KEY кілтін сервердің .env.local файлына енгізіңіз. Realtime тест ашылғанда сұрақтар мен жауап кілті мұғалімнің Supabase жобасында сақталады.</p>
         </div>
         <button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#244B36] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928]"><Save size={16} /> Өзгерістерді сақтау</button>
       </form>

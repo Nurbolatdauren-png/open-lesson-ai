@@ -54,7 +54,7 @@ export default function GeneratorPage({ route }: { route: string }) {
       if (!response.ok) {
         const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
           ? result.error
-          : "Gemini сұрауын орындау мүмкін болмады.";
+          : "AI сұрауын орындау мүмкін болмады.";
         throw new Error(message);
       }
       if (
@@ -71,14 +71,14 @@ export default function GeneratorPage({ route }: { route: string }) {
           typeof section.content === "string",
         )
       ) {
-        throw new Error("Gemini жауабы жарамсыз құрылымда қайтарылды.");
+        throw new Error("AI жауабы жарамсыз құрылымда қайтарылды.");
       }
       const generated = result.sections.filter(isProjectSection);
-      if (generated.length !== result.sections.length) throw new Error("Gemini нәтижесінің бір бөлігі жарамсыз.");
+      if (generated.length !== result.sections.length) throw new Error("AI нәтижесінің бір бөлігі жарамсыз.");
       if (!generated.length) throw new Error("Нәтиже құрастырылмады.");
       setSections(generated);
       setSavedId(null);
-      notify("Gemini материалды дайындады. Қажет болса, өңдеп сақтаңыз.");
+      notify("OPEN LESSON AI материалды дайындады. Қажет болса, өңдеп сақтаңыз.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Материал жасау кезінде қате пайда болды.");
     } finally {
@@ -202,7 +202,7 @@ export default function GeneratorPage({ route }: { route: string }) {
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-100 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700">
-            <Sparkles size={14} /> Gemini AI · Өңдеуге болатын материал
+            <Sparkles size={14} /> OPEN LESSON AI · Өңдеуге болатын материал
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-navy">{config.title}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{config.description}</p>
@@ -258,7 +258,7 @@ export default function GeneratorPage({ route }: { route: string }) {
             {generating ? "Дайындалып жатыр..." : config.title}
           </button>
           <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл материал Gemini арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
+            Бұл материал OPEN LESSON AI арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
             <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
           </p>
         </form>
