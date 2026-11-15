@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getAiSystemInstruction } from "@/lib/ai/prompts";
+import { getAiSystemInstruction, getProfileLocale } from "@/lib/ai/prompts";
 import {
   createLareperCompletion,
   getAiRuntimeStatus,
@@ -19,9 +19,11 @@ const outputSchema = z.object({
   questions: z.array(quizQuestionSchema).min(1).max(40),
 });
 
-function buildPrompt(setup: z.infer<typeof quizSetupSchema>) {
+function buildPrompt(setup: z.infer<typeof quizSetupSchema>, locale: "kk" | "ru") {
+  const language = locale === "ru" ? "русском" : "казахском";
   return [
     `Қазақстан мектебінің ${setup.grade}-сыныбына ${setup.subject} пәнінен ${setup.topic} тақырыбы бойынша дәл ${setup.questionCount} сұрақ жаса.`,
+    `Весь текст вопросов, вариантов, объяснений и доказательств пиши на ${language} языке. Значения type и difficulty оставляй точно из переданных казахских перечислений.`,
     `Оқу мақсаты: ${setup.learningObjective}. Қиындық: ${setup.difficulty}. Ұпай: әр сұраққа ${setup.pointsPerQuestion}.`,
     `Сұрақ түрлері тек мына тізімнен: ${setup.questionTypes.join(", ")}.`,
     "Әр сұрақта тақырыпқа сай prompt, type, options, correctAnswers, explanation, difficulty, points, evidence және sourceName болсын.",
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
     const parsedSetup = quizSetupSchema.safeParse(parsedRequest.data.setup);
     if (!parsedSetup.success) throw new ApiError(parsedSetup.error.issues[0]?.message || "Тест деректерін тексеріңіз.", 400);
     const setup = parsedSetup.data;
+    const locale = await getProfileLocale(supabase, user.id);
     if (setup.sourceText.trim().length < 160) {
       throw new ApiError("Нақты сұрақ құрастыру үшін кемінде 160 таңбалық оқу материалын енгізіңіз.", 400);
     }
@@ -68,8 +71,8 @@ export async function POST(request: Request) {
 
     try {
       const text = await createLareperCompletion([
-        { role: "system", content: getAiSystemInstruction("tasks") },
-        { role: "user", content: buildPrompt(setup) },
+        { role: "system", content: getAiSystemInstruction("tasks", locale) },
+        { role: "user", content: buildPrompt(setup, locale) },
       ], { json: true, maxTokens: 8192, temperature: 0.2 });
       if (!text) throw new Error("Lareper бос жауап қайтарды.");
       const output = outputSchema.parse(JSON.parse(text));

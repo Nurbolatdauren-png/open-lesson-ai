@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Clock3, FileText } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { projectRoutes } from "@/lib/projects";
@@ -39,9 +40,14 @@ export default function RecentProjects() {
           ))}
         </div>
       ) : (
-        <div className="dashboard-card flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
-          <div><h3 className="text-sm font-bold text-navy">Алғашқы жобаңызды жасаңыз</h3><p className="mt-1 text-xs text-slate-400">Сақталған ҚМЖ, тапсырмалар және презентациялар осында көрсетіледі.</p></div>
-          <Link href="/planner" className="rounded-xl bg-purple-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-purple-700">ҚМЖ жасау</Link>
+        <div className="dashboard-card flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="flex items-center gap-4">
+            <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-xl bg-[#eaf1e9]">
+              <Image src="/images/ai-generated/teacher-materials.webp" alt="Оқу материалдары" fill sizes="112px" className="object-cover" />
+            </div>
+            <div><h3 className="text-sm font-bold text-navy">Алғашқы жобаңызды жасаңыз</h3><p className="mt-1 max-w-md text-xs leading-5 text-slate-400">Сақталған ҚМЖ, тапсырмалар және презентациялар осында көрсетіледі.</p></div>
+          </div>
+          <Link href="/planner" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-purple-700">ҚМЖ жасау<ArrowRight size={14} /></Link>
         </div>
       )}
     </section>

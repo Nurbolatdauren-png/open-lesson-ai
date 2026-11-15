@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import type { Project } from "@/lib/projects";
 import {
   lessonPlanDocumentSchema,
@@ -15,20 +16,25 @@ import {
   quizDocumentSchema,
 } from "@/lib/education";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import type { Locale } from "@/lib/i18n";
 
 const PROJECTS_KEY = "open-lesson-ai:projects";
 const THEME_KEY = "open-lesson-ai:theme";
 const PROFILE_KEY = "open-lesson-ai:teacher";
+const LOCALE_KEY = "open-lesson-ai:locale";
+const localeStorageKey = (userId: string | null) => `${LOCALE_KEY}:${userId || "guest"}`;
 
 interface AppContextValue {
   projects: Project[];
   hydrated: boolean;
   theme: "light" | "dark";
+  locale: Locale;
   teacherName: string;
   addProject: (project: Omit<Project, "id" | "createdAt">) => Project;
   updateProject: (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>) => boolean;
   deleteProject: (id: string) => boolean;
   setTheme: (theme: "light" | "dark") => void;
+  setLocale: (locale: Locale) => void;
   setTeacherName: (name: string) => void;
   notify: (message: string) => void;
 }
@@ -36,10 +42,16 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isPublicRoute = pathname === "/" || pathname === "/support-project" ||
+    pathname === "/login" || pathname === "/register" ||
+    pathname === "/forgot-password" || pathname === "/reset-password" ||
+    pathname === "/auth/callback" || pathname.startsWith("/join/");
   const [projects, setProjects] = useState<Project[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [theme, setThemeState] = useState<"light" | "dark">("light");
+  const [locale, setLocaleState] = useState<Locale>("kk");
   const [teacherName, setTeacherNameState] = useState("Мұғалім");
   const [notice, setNotice] = useState("");
 
@@ -55,6 +67,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async function loadUserData(userId: string | null) {
       if (!active || activeScope === userId) return;
       activeScope = userId;
+      const savedUserLocale = userId ? localStorage.getItem(localeStorageKey(userId)) : null;
+      const savedGuestLocale = localStorage.getItem(localeStorageKey(null));
+      const savedLocale = savedUserLocale || savedGuestLocale;
+      if (savedLocale === "kk" || savedLocale === "ru") setLocaleState(savedLocale);
       setHydrated(false);
       setScopeId(userId);
       setProjects([]);
@@ -78,6 +94,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (userId) {
+        try {
+          const response = await fetch("/api/account", { cache: "no-store" });
+          const result: unknown = await response.json();
+          if (!response.ok || !isLocaleResponse(result)) {
+            throw new Error(readApiError(result, "Профиль тілін синхрондау мүмкін болмады."));
+          }
+          if (active && activeScope === userId) {
+            const preferredLocale = savedUserLocale === "kk" || savedUserLocale === "ru"
+              ? savedUserLocale
+              : savedGuestLocale === "kk" || savedGuestLocale === "ru"
+                ? savedGuestLocale
+                : result.profile.locale;
+            setLocaleState(preferredLocale);
+            localStorage.setItem(localeStorageKey(userId), preferredLocale);
+            if (!savedUserLocale && savedGuestLocale) {
+              localStorage.removeItem(localeStorageKey(null));
+              if (preferredLocale !== result.profile.locale) {
+                const update = await fetch("/api/account", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ locale: preferredLocale }),
+                });
+                if (!update.ok) {
+                  const updateResult: unknown = await update.json();
+                  notify(readApiError(updateResult, "Тіл профилге сақталмады."));
+                }
+              }
+            }
+          }
+        } catch (error) {
+          if (active && activeScope === userId) {
+            notify(error instanceof Error ? error.message : "Профиль тілін синхрондау мүмкін болмады.");
+          }
+        }
         try {
           const response = await fetch("/api/workspace/documents", { cache: "no-store" });
           const result: unknown = await response.json();
@@ -103,6 +153,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    if (isPublicRoute) {
+      void loadUserData(null);
+      return () => { active = false; };
+    }
+
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       void loadUserData(null);
@@ -121,7 +176,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [notify]);
+  }, [isPublicRoute, notify]);
 
   const commitProjects = useCallback((next: Project[]) => {
     try {
@@ -172,6 +227,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = locale === "ru" ? "ru" : "kk";
+  }, [locale]);
+
   const addProject = useCallback((project: Omit<Project, "id" | "createdAt">) => {
     if (!hydrated) throw new Error("Сақталған жобалар әлі жүктеліп жатыр.");
     const saved: Project = { ...project, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
@@ -208,6 +267,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       notify("Тақырып параметрін сақтау мүмкін болмады.");
     }
   }, [notify, scopeId]);
+  const setLocale = useCallback((value: Locale) => {
+    try {
+      localStorage.setItem(localeStorageKey(scopeId), value);
+      setLocaleState(value);
+    } catch {
+      notify("Тіл параметрін сақтау мүмкін болмады.");
+      return;
+    }
+    if (scopeId) {
+      void fetch("/api/account", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale: value }),
+      }).then(async (response) => {
+        if (response.ok) return;
+        const result: unknown = await response.json();
+        notify(readApiError(result, "Тіл параметрін профильге сақтау мүмкін болмады."));
+      }).catch(() => {
+        notify("Тіл құрылғыда сақталды, бірақ профильмен синхрондалмады.");
+      });
+    }
+  }, [notify, scopeId]);
   const setTeacherName = useCallback((name: string) => {
     try {
       localStorage.setItem(`${PROFILE_KEY}:${scopeId || "guest"}`, name);
@@ -222,15 +303,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       projects,
       hydrated,
       theme,
+      locale,
       teacherName,
       addProject,
       updateProject,
       deleteProject,
       setTheme,
+      setLocale,
       setTeacherName,
       notify,
     }),
-    [projects, hydrated, theme, teacherName, addProject, updateProject, deleteProject, setTheme, setTeacherName, notify],
+    [projects, hydrated, theme, locale, teacherName, addProject, updateProject, deleteProject, setTheme, setLocale, setTeacherName, notify],
   );
 
   return (
@@ -278,6 +361,11 @@ function readApiError(value: unknown, fallback: string) {
   return value && typeof value === "object" && "error" in value && typeof value.error === "string"
     ? value.error
     : fallback;
+}
+
+function isLocaleResponse(value: unknown): value is { profile: { locale: Locale } } {
+  if (!value || typeof value !== "object" || !("profile" in value) || !value.profile || typeof value.profile !== "object") return false;
+  return "locale" in value.profile && (value.profile.locale === "kk" || value.profile.locale === "ru");
 }
 
 function parseRemoteProjects(value: unknown) {

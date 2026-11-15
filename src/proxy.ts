@@ -4,6 +4,8 @@ import type { Database } from "@/lib/supabase/database.types";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 
 const publicPages = new Set([
+  "/",
+  "/support-project",
   "/login",
   "/register",
   "/forgot-password",

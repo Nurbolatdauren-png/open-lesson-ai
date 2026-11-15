@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, Clock3, Save, Sparkles } from "lucide-react";
 import { useApp } from "@/components/app-provider";
@@ -26,12 +27,16 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
   const title = isOpenLesson ? "Ашық сабақ жасау" : "ҚМЖ жасау";
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
-  const { projects, hydrated, teacherName, addProject, updateProject, notify } = useApp();
+  const { projects, hydrated, teacherName, locale, addProject, updateProject, notify } = useApp();
+  const placeholderImageAlt = isOpenLesson
+    ? (locale === "ru" ? "Учитель проводит открытый урок в современном классе" : "Мұғалім заманауи сыныпта ашық сабақ өткізіп жатыр")
+    : (locale === "ru" ? "Рабочее место учителя для планирования урока" : "Сабақ жоспарын дайындап отырған мұғалімнің жұмыс орны");
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
   const [form, setForm] = useState<Record<string, string>>(() => initialForm(teacherName, isOpenLesson));
   const [document, setDocument] = useState<LessonDocument | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState("");
 
   useEffect(() => {
     if (!hydrated) return;
@@ -65,6 +70,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setGenerating(true);
+    setGenerationError("");
     try {
       if (isOpenLesson) openLessonFormSchema.parse(form);
       else lessonFormSchema.parse(form);
@@ -93,7 +99,9 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       const message = error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? error.issues[0]?.message
         : error instanceof Error ? error.message : null;
-      notify(typeof message === "string" ? message : "Жоспар құру кезінде қате пайда болды.");
+      const errorMessage = typeof message === "string" ? message : "Жоспар құру кезінде қате пайда болды.";
+      setGenerationError(errorMessage);
+      notify(errorMessage);
     } finally {
       setGenerating(false);
     }
@@ -179,7 +187,35 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         <form onSubmit={generate} className="dashboard-card space-y-5 p-5 sm:p-7 no-print">
           <div className="grid gap-4 sm:grid-cols-2">
             {field("subject", "Пән", { placeholder: "Мысалы: Қазақстан тарихы" })}
-            {field("grade", "Сынып", { placeholder: "7" })}
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-slate-700">Білім деңгейі</span>
+              <select
+                value={form.educationType || "school"}
+                onChange={(event) => {
+                  changeField("educationType", event.target.value);
+                  changeField("grade", "");
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="school">Мектеп оқушысы</option>
+                <option value="college">Колледж студенті</option>
+                <option value="university">Университет студенті</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-slate-700">{form.educationType === "school" ? "Сынып" : "Курс"}</span>
+              <select
+                required
+                value={form.grade || ""}
+                onChange={(event) => changeField("grade", event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="" disabled>Таңдаңыз</option>
+                {Array.from({ length: form.educationType === "school" ? 11 : 4 }, (_, index) => String(index + 1)).map((year) => (
+                  <option key={year} value={year}>{locale === "ru" ? `${year}-й ${form.educationType === "school" ? "класс" : "курс"}` : form.educationType === "school" ? `${year}-сынып` : `${year}-курс`}</option>
+                ))}
+              </select>
+            </label>
             {field("topic", "Сабақ тақырыбы")}
             {field("section", "Бөлім")}
             {field("learningObjective", "Оқу мақсаты", { rows: 2 })}
@@ -221,6 +257,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
           <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-70">
             <Sparkles size={17} /> {generating ? "Жоспар құрылып жатыр..." : title}
           </button>
+          {generationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-5 text-rose-800">{generationError}</p>}
           <p className="text-center text-[11px] leading-5 text-slate-500">
             Бұл жоспар OPEN LESSON AI арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
             <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
@@ -230,7 +267,19 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         <section className="min-w-0 space-y-5">
           {!document ? (
             <div className="dashboard-card flex min-h-72 flex-col items-center justify-center p-8 text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"><CalendarDays size={26} /></div>
+              <div className="relative mb-5 aspect-[16/7] w-full max-w-[520px] overflow-hidden rounded-2xl">
+                <Image
+                  src={isOpenLesson ? "/images/ai-generated/open-classroom.webp" : "/images/ai-generated/qmg-workspace.webp"}
+                  alt={placeholderImageAlt}
+                  fill
+                  sizes="(max-width: 1280px) 100vw, 42vw"
+                  className="object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#17281c]/55 via-transparent to-transparent" />
+                <div className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/60 bg-white/85 text-[#244B36] shadow-lg backdrop-blur-md">
+                  <CalendarDays size={19} />
+                </div>
+              </div>
               <h2 className="font-bold text-navy">Жоспарыңыз осы жерде ашылады</h2>
               <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">Пән, оқу мақсаты және сабақ тақырыбын енгізіңіз. Нақты пәндік сұрақтар мен тапсырмалар үшін оқу материалын тіркеңіз.</p>
             </div>
@@ -290,6 +339,7 @@ function initialForm(teacher: string, openLesson: boolean): Record<string, strin
   return {
     subject: "",
     grade: "",
+    educationType: "school",
     topic: "",
     section: "",
     learningObjective: "",

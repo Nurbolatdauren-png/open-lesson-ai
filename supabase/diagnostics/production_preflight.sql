@@ -1,7 +1,7 @@
--- OPEN LESSON AI Production preflight.
--- Read-only: every statement is SELECT-only. Does not connect to a database;
--- run manually in the intended Supabase project's SQL Editor.
--- Missing relations appear as absent rows/false flags rather than being created.
+-- OPEN LESSON AI Supabase preflight.
+-- Read-only: every statement is SELECT-only. Run manually in the intended
+-- Supabase project's SQL Editor; this file does not connect to any database.
+-- Missing relations and columns appear as false/missing results, not DDL.
 
 -- PGRST205 focus: a missing public.profiles relation or required API column
 -- can explain the error. This checks PostgreSQL's catalog, not PostgREST's
@@ -51,9 +51,87 @@ select rel, pg_catalog.to_regclass(rel) is not null as is_present
 from expected
 order by rel;
 
--- 2. Actual columns and types. Compare the four pre-existing AI tables with
--- migrations only for separately authorized AI work. This profile repair must
--- not apply 00000/0100 or change the existing AI tables.
+-- 2. Required application columns. Rows in missing_columns identify exact
+-- schema gaps; this does not assert that any live project was inspected.
+with required(table_name, column_name) as (
+  values
+    ('profiles', 'id'), ('profiles', 'full_name'), ('profiles', 'avatar_path'),
+    ('profiles', 'role'), ('profiles', 'locale'), ('profiles', 'theme'),
+    ('profiles', 'notification_preferences'), ('profiles', 'created_at'),
+    ('profiles', 'updated_at'), ('profiles', 'last_activity_at'),
+    ('ai_conversations', 'id'), ('ai_conversations', 'teacher_id'),
+    ('ai_conversations', 'title'), ('ai_conversations', 'mode'),
+    ('ai_conversations', 'context'), ('ai_conversations', 'created_at'),
+    ('ai_conversations', 'updated_at'),
+    ('ai_messages', 'id'), ('ai_messages', 'conversation_id'),
+    ('ai_messages', 'teacher_id'), ('ai_messages', 'role'),
+    ('ai_messages', 'content'), ('ai_messages', 'status'),
+    ('ai_messages', 'attachments'), ('ai_messages', 'metadata'),
+    ('ai_messages', 'created_at'),
+    ('ai_usage_logs', 'id'), ('ai_usage_logs', 'teacher_id'),
+    ('ai_usage_logs', 'provider'), ('ai_usage_logs', 'model'),
+    ('ai_usage_logs', 'operation'), ('ai_usage_logs', 'status'),
+    ('ai_usage_logs', 'usage_metadata'), ('ai_usage_logs', 'created_at'),
+    ('generated_assets', 'id'), ('generated_assets', 'teacher_id'),
+    ('generated_assets', 'asset_type'), ('generated_assets', 'title'),
+    ('generated_assets', 'storage_path'), ('generated_assets', 'prompt'),
+    ('generated_assets', 'model'), ('generated_assets', 'metadata'),
+    ('generated_assets', 'created_at'),
+    ('user_documents', 'id'), ('user_documents', 'user_id'),
+    ('user_documents', 'title'), ('user_documents', 'document_type'),
+    ('user_documents', 'subject'), ('user_documents', 'content'),
+    ('user_documents', 'is_favorite'), ('user_documents', 'created_at'),
+    ('user_documents', 'updated_at'),
+    ('support_conversations', 'id'), ('support_conversations', 'user_id'),
+    ('support_conversations', 'subject'), ('support_conversations', 'status'),
+    ('support_conversations', 'created_at'), ('support_conversations', 'updated_at'),
+    ('support_messages', 'id'), ('support_messages', 'conversation_id'),
+    ('support_messages', 'sender_id'), ('support_messages', 'body'),
+    ('support_messages', 'read_at'), ('support_messages', 'created_at'),
+    ('notifications', 'id'), ('notifications', 'user_id'),
+    ('notifications', 'kind'), ('notifications', 'title'),
+    ('notifications', 'body'), ('notifications', 'href'),
+    ('notifications', 'metadata'), ('notifications', 'read_at'),
+    ('notifications', 'created_at'),
+    ('activity_logs', 'id'), ('activity_logs', 'actor_id'),
+    ('activity_logs', 'action'), ('activity_logs', 'target_user_id'),
+    ('activity_logs', 'metadata'), ('activity_logs', 'created_at'),
+    ('platform_settings', 'key'), ('platform_settings', 'value'),
+    ('platform_settings', 'updated_by'), ('platform_settings', 'updated_at'),
+    ('quiz_sessions', 'id'), ('quiz_sessions', 'teacher_id'),
+    ('quiz_sessions', 'code'), ('quiz_sessions', 'title'),
+    ('quiz_sessions', 'quiz'), ('quiz_sessions', 'status'),
+    ('quiz_sessions', 'current_question_index'), ('quiz_sessions', 'created_at'),
+    ('quiz_sessions', 'updated_at'),
+    ('quiz_participants', 'id'), ('quiz_participants', 'session_id'),
+    ('quiz_participants', 'display_name'), ('quiz_participants', 'joined_at'),
+    ('quiz_answers', 'id'), ('quiz_answers', 'participant_id'),
+    ('quiz_answers', 'question_id'), ('quiz_answers', 'response'),
+    ('quiz_answers', 'is_correct'), ('quiz_answers', 'points_awarded'),
+    ('quiz_answers', 'answered_at')
+),
+checked as (
+  select r.table_name, r.column_name, c.column_name as present_column
+  from required r
+  left join information_schema.columns c
+    on c.table_schema = 'public'
+   and c.table_name = r.table_name
+   and c.column_name = r.column_name
+)
+select table_name,
+       pg_catalog.to_regclass(pg_catalog.format('public.%I', table_name)) as relation,
+       count(*) as required_column_count,
+       count(present_column) as present_column_count,
+       coalesce(
+         pg_catalog.array_agg(column_name order by column_name)
+           filter (where present_column is null),
+         array[]::text[]
+       ) as missing_columns
+from checked
+group by table_name
+order by table_name;
+
+-- 3. Actual columns and types for application tables and Supabase services.
 select table_schema, table_name, ordinal_position, column_name, data_type,
        udt_name, is_nullable, column_default, is_identity
 from information_schema.columns
@@ -67,7 +145,7 @@ where table_schema in ('public', 'storage', 'auth')
   )
 order by table_schema, table_name, ordinal_position;
 
--- 3. Primary/unique/foreign/check constraints for application tables.
+-- 4. Primary/unique/foreign/check constraints for application tables.
 select n.nspname as schema_name, c.relname as table_name,
        con.conname as constraint_name, con.contype as constraint_type,
        pg_catalog.pg_get_constraintdef(con.oid, true) as definition,
@@ -84,7 +162,7 @@ where (n.nspname = 'public' and c.relname in (
    or (n.nspname = 'storage' and c.relname = 'objects')
 order by schema_name, table_name, constraint_name;
 
--- 4. Indexes, including unique indexes needed by ON CONFLICT and profile IDs.
+-- 5. Indexes, including unique indexes needed by ON CONFLICT and profile IDs.
 select schemaname, tablename, indexname, indexdef
 from pg_catalog.pg_indexes
 where (schemaname = 'public' and tablename in (
@@ -96,7 +174,7 @@ where (schemaname = 'public' and tablename in (
    or (schemaname = 'storage' and tablename = 'objects')
 order by schemaname, tablename, indexname;
 
--- 5. RLS state. RLS policies are OR-combined when permissive; inspect all
+-- 6. RLS state. RLS policies are OR-combined when permissive; inspect all
 -- policies, not just names expected by the migrations.
 select n.nspname as schema_name, c.relname as table_name,
        c.relrowsecurity as rls_enabled, c.relforcerowsecurity as force_rls
@@ -125,7 +203,7 @@ where (schemaname = 'public' and tablename in (
    or (schemaname = 'storage' and tablename = 'objects')
 order by schemaname, tablename, policyname;
 
--- 6. Table and column grants. Pay particular attention to profiles.role,
+-- 7. Table and column grants. Pay particular attention to profiles.role,
 -- profile timestamps, AI tables, and storage.objects.
 select grantee, table_schema, table_name, privilege_type, is_grantable
 from information_schema.table_privileges
@@ -144,7 +222,7 @@ where table_schema = 'public'
   and table_name = 'profiles'
 order by grantee, column_name, privilege_type;
 
--- 7. Auth/profile triggers. Look for unexpected additional auth.users triggers,
+-- 8. Auth/profile triggers. Look for unexpected additional auth.users triggers,
 -- especially any other trigger that can change profiles.role.
 select n.nspname as table_schema, c.relname as table_name, t.tgname as trigger_name,
        pg_catalog.pg_get_triggerdef(t.oid, true) as trigger_definition,
@@ -161,10 +239,11 @@ where not t.tgisinternal
        or (n.nspname = 'public' and c.relname = 'profiles'))
 order by table_schema, table_name, trigger_name;
 
--- 8. Relevant public functions, ownership, SECURITY DEFINER, fixed settings,
+-- 9. Relevant public functions, ownership, SECURITY DEFINER, fixed settings,
 -- and effective EXECUTE access.
 select p.oid::pg_catalog.regprocedure::text as function_signature,
        pg_catalog.pg_get_userbyid(p.proowner) as function_owner,
+       (r.rolsuper OR r.rolbypassrls) as owner_can_bypass_rls,
        p.prosecdef as security_definer,
        p.proconfig as function_settings,
        p.proacl as raw_acl,
@@ -173,9 +252,11 @@ select p.oid::pg_catalog.regprocedure::text as function_signature,
        has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role_can_execute
 from pg_catalog.pg_proc p
 join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+join pg_catalog.pg_roles r on r.oid = p.proowner
 where n.nspname = 'public'
   and p.proname in (
-    'sync_profile_from_auth_user', 'ensure_own_profile',
+    'profile_set_updated_at', 'sync_profile_from_auth_user', 'ensure_own_profile',
+    'set_ai_conversation_updated_at', 'start_ai_usage',
     'assign_initial_super_admin', 'is_platform_admin',
     'is_platform_super_admin', 'notify_platform_admins',
     'notify_support_admins', 'touch_profile_activity',
@@ -184,7 +265,7 @@ where n.nspname = 'public'
   )
 order by function_signature;
 
--- 9. Migration-history relation presence and available columns.
+-- 10. Migration-history relation presence and available columns.
 -- This does not assume the history table exists or has a particular shape.
 select pg_catalog.to_regclass('supabase_migrations.schema_migrations')
          as supabase_cli_history_relation,
@@ -201,12 +282,12 @@ order by table_schema, table_name, ordinal_position;
 -- inspect it separately with:
 -- select version, name from supabase_migrations.schema_migrations order by version;
 
--- 10. Storage bucket metadata, without assuming the Storage schema is installed.
+-- 11. Storage schema availability.
 select table_schema, table_name
 from information_schema.tables
 where (table_schema = 'storage' and table_name in ('objects', 'buckets'))
 order by table_name;
 
--- Run only if storage.buckets exists:
+-- Run only if the previous result confirms storage.buckets exists:
 -- select id, name, public, file_size_limit, allowed_mime_types
 -- from storage.buckets order by id;

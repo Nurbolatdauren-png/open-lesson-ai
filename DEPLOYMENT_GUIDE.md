@@ -19,8 +19,8 @@ server-only; never add `NEXT_PUBLIC_` to a secret.
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes for admin operations, account deletion, and server-generated notifications | Server-only Supabase privileged client |
 | `AI_PROVIDER` | Yes for AI | `openai` or `anthropic` |
 | `OPENAI_API_KEY` | For `AI_PROVIDER=openai` | Server-only Lareper credential |
-| `OPENAI_BASE_URL` | For `AI_PROVIDER=openai` | `https://api.lareper.store/v1` |
-| `OPENAI_MODEL` | For `AI_PROVIDER=openai` | `deepseek-v4-pro` by default; verify access through authenticated `/models` |
+| `OPENAI_BASE_URL` | For `AI_PROVIDER=openai` | `https://lareper.store/v1` |
+| `OPENAI_MODEL` | For `AI_PROVIDER=openai` | `deepseek-v4.1-flash`; verify access through authenticated `/models` |
 | `ANTHROPIC_API_KEY` | For `AI_PROVIDER=anthropic` | Server-only Lareper credential |
 | `ANTHROPIC_BASE_URL` | For `AI_PROVIDER=anthropic` | `https://api.lareper.store` |
 | `ANTHROPIC_MODEL` | For `AI_PROVIDER=anthropic` | Seller-confirmed model identifier |

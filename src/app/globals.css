@@ -50,6 +50,34 @@
   }
 }
 
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -76,6 +104,13 @@ button {
   cursor: pointer;
 }
 
+.app-shell :where(a, button, input, textarea, select, [tabindex]):focus-visible,
+.landing-nav :where(a, button, input, textarea, select, [tabindex]):focus-visible,
+.auth-page :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid rgb(120 134 106 / 0.55);
+  outline-offset: 2px;
+}
+
 ::selection {
   background: #EDF1E9;
   color: #244B36;
@@ -99,18 +134,229 @@ button {
 }
 
 .dashboard-card {
-  background: white;
-  border: 1px solid #E4E7E0;
-  border-radius: 14px;
-  box-shadow: 0 1px 3px rgba(37, 41, 35, 0.025);
+  background: rgb(255 255 255 / 0.82);
+  border: 1px solid rgb(226 232 224 / 0.9);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgb(25 42 29 / 0.025), 0 14px 36px rgb(25 42 29 / 0.045);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
 .soft-shadow {
-  box-shadow: 0 5px 18px rgba(37, 41, 35, 0.045);
+  box-shadow: 0 16px 42px rgb(25 42 29 / 0.08);
 }
 
 .gradient-text {
   color: #244B36;
+  background: linear-gradient(110deg, #244B36 0%, #58785b 58%, #78866A 100%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.app-shell {
+  position: relative;
+  isolation: isolate;
+  background: #F6F7F4;
+}
+
+.app-shell::before {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(ellipse at 88% 4%, rgb(191 214 189 / 0.28), transparent 32rem),
+    radial-gradient(ellipse at 8% 36%, rgb(221 231 211 / 0.24), transparent 28rem);
+}
+
+.app-shell .app-main-column {
+  position: relative;
+  z-index: 1;
+}
+
+.app-shell .app-header {
+  border-color: rgb(222 229 220 / 0.72);
+  background: rgb(250 251 249 / 0.82);
+  box-shadow: 0 8px 26px rgb(28 43 31 / 0.035);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.app-shell .app-sidebar {
+  border-color: rgb(222 229 220 / 0.8);
+  background: rgb(250 251 249 / 0.88);
+  box-shadow: 12px 0 36px rgb(28 43 31 / 0.045);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.app-shell .app-dropdown {
+  border-color: rgb(222 229 220 / 0.85);
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 20px 50px rgb(24 39 27 / 0.14);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  animation: pop-in 160ms ease-out both;
+  transform-origin: top right;
+}
+
+.app-shell .app-dropdown a,
+.app-shell .app-dropdown button {
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.app-shell .app-dropdown a:hover,
+.app-shell .app-dropdown button:hover:not(:disabled) {
+  transform: translateX(2px);
+}
+
+.app-modal-panel {
+  border: 1px solid rgb(255 255 255 / 0.62);
+  box-shadow: 0 32px 100px rgb(0 0 0 / 0.28);
+  animation: pop-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: center;
+}
+
+.app-shell :is(input, textarea, select) {
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.app-shell :is(input, textarea, select):focus {
+  border-color: #78866A;
+  box-shadow: 0 0 0 4px rgb(120 134 106 / 0.14);
+}
+
+.app-shell button:not(:disabled) {
+  transition-duration: 180ms;
+}
+
+.app-shell button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+.app-shell button:not(:disabled) svg {
+  transition: transform 180ms ease;
+}
+
+.app-shell button:not(:disabled):hover svg:not(.animate-spin) {
+  transform: translateY(-1px);
+}
+
+.app-overlay {
+  background: rgb(14 24 17 / 0.38);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  animation: fade-in 180ms ease-out both;
+}
+
+.landing-nav {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid rgb(226 232 224 / 0.72);
+  background: rgb(248 250 247 / 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.landing-feature {
+  background: rgb(255 255 255 / 0.76);
+  box-shadow: 0 16px 42px rgb(25 42 29 / 0.055);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: slide-up 420ms ease-out both;
+}
+
+.landing-feature:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.landing-feature:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.support-page {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 92% 18%, rgb(197 218 192 / 0.28), transparent 28rem),
+    #F7F8F5;
+}
+
+.support-page > div {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-hero > div:nth-child(2) {
+  animation: slide-up 520ms ease-out both;
+}
+
+.landing-hero > div:nth-child(3) {
+  animation: slide-up 640ms 90ms ease-out both;
+}
+
+.auth-page {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgb(197 218 192 / 0.48), transparent 32rem),
+    radial-gradient(ellipse at 88% 84%, rgb(219 229 208 / 0.5), transparent 30rem),
+    #F6F7F4;
+}
+
+.auth-brand-panel {
+  background-image:
+    radial-gradient(ellipse at 86% 20%, rgb(167 196 152 / 0.18), transparent 24rem),
+    radial-gradient(ellipse at 16% 90%, rgb(255 255 255 / 0.08), transparent 22rem);
+}
+
+.auth-card {
+  border-color: rgb(226 232 224 / 0.82);
+  box-shadow: 0 28px 90px rgb(25 42 29 / 0.14);
+  animation: slide-up 420ms ease-out both;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(100deg, #e8ede7 20%, #f5f7f3 42%, #e8ede7 64%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  to {
+    background-position-x: -220%;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(11 22 15 / 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+dialog[open] {
+  animation: pop-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell main > :first-child {
+    animation: slide-up 360ms ease-out both;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-shell .app-header,
+  .app-shell .app-sidebar,
+  .app-shell .app-dropdown,
+  .dashboard-card,
+  .landing-nav {
+    background-color: #fff;
+  }
 }
 
 .bg-purple-50,
@@ -196,71 +442,92 @@ button {
   --tw-ring-color: #EDF1E9 !important;
 }
 
-.dark body {
+.dark .app-shell {
   background: #0b1120;
   color: #e2e8f0;
 }
 
-.dark .dashboard-card,
-.dark header,
-.dark aside {
-  background-color: #111827;
+.dark .app-shell::before {
+  background:
+    radial-gradient(ellipse at 88% 4%, rgb(30 75 55 / 0.22), transparent 32rem),
+    radial-gradient(ellipse at 8% 36%, rgb(30 75 55 / 0.15), transparent 28rem);
+}
+
+.dark .app-shell .dashboard-card,
+.dark .app-shell .app-header,
+.dark .app-shell .app-sidebar {
+  background-color: rgb(17 24 39 / 0.86);
   border-color: #263244;
 }
 
-.dark .bg-white {
+.dark .app-shell .dashboard-card {
+  background-image: linear-gradient(140deg, rgb(30 41 59 / 0.5), rgb(17 24 39 / 0.82));
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.16);
+}
+
+.dark .app-shell .app-dropdown {
+  background-color: rgb(17 24 39 / 0.94);
+  border-color: #334155;
+}
+
+.dark .app-shell .bg-white {
   background-color: #111827;
 }
 
-.dark .bg-background,
-.dark .bg-slate-50 {
+.dark .app-shell .bg-background,
+.dark .app-shell .bg-slate-50 {
   background-color: #0b1120;
 }
 
-.dark .bg-slate-100 {
+.dark .app-shell .bg-slate-100 {
   background-color: #1e293b;
 }
 
-.dark .border-slate-100,
-.dark .border-slate-200 {
+.dark .app-shell .skeleton {
+  background: linear-gradient(100deg, #1e293b 20%, #334155 42%, #1e293b 64%);
+  background-size: 220% 100%;
+}
+
+.dark .app-shell .border-slate-100,
+.dark .app-shell .border-slate-200 {
   border-color: #263244;
 }
 
-.dark .text-navy,
-.dark .text-slate-700,
-.dark .text-slate-600 {
+.dark .app-shell .text-navy,
+.dark .app-shell .text-slate-700,
+.dark .app-shell .text-slate-600 {
   color: #e2e8f0;
 }
 
-.dark .text-slate-500,
-.dark .text-slate-400 {
+.dark .app-shell .text-slate-500,
+.dark .app-shell .text-slate-400 {
   color: #94a3b8;
 }
 
-.dark .bg-purple-50,
-.dark .bg-purple-50\/30,
-.dark .bg-purple-50\/40,
-.dark .bg-blue-50 {
+.dark .app-shell .bg-purple-50,
+.dark .app-shell .bg-purple-50\/30,
+.dark .app-shell .bg-purple-50\/40,
+.dark .app-shell .bg-blue-50 {
   background-color: #10251D !important;
 }
 
-.dark .text-purple-500,
-.dark .text-purple-600,
-.dark .text-purple-700,
-.dark .text-purple-800 {
+.dark .app-shell .text-purple-500,
+.dark .app-shell .text-purple-600,
+.dark .app-shell .text-purple-700,
+.dark .app-shell .text-purple-800 {
   color: #6EE7B7 !important;
 }
 
-.dark input,
-.dark textarea,
-.dark select {
+.dark .app-shell input,
+.dark .app-shell textarea,
+.dark .app-shell select {
   color: #e2e8f0;
   border-color: #334155;
   background-color: #0f172a;
 }
 
-.dark input::placeholder,
-.dark textarea::placeholder {
+.dark .app-shell input::placeholder,
+.dark .app-shell textarea::placeholder {
   color: #64748b;
 }
 
@@ -379,6 +646,10 @@ button {
 }
 
 @media print {
+  .app-shell::before {
+    display: none !important;
+  }
+
   @page {
     size: A4;
     margin: 10mm;

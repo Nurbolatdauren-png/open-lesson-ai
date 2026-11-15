@@ -3,9 +3,13 @@ import { z } from "zod";
 const requiredText = (label: string, max = 500) =>
   z.string().trim().min(1, `${label} міндетті`).max(max, `${label} ${max} таңбадан аспауы керек`);
 
-export const lessonFormSchema = z.object({
+export const educationTypes = ["school", "college", "university"] as const;
+export type EducationType = (typeof educationTypes)[number];
+
+const lessonFormFields = z.object({
   subject: requiredText("Пән", 100),
   grade: requiredText("Сынып", 20),
+  educationType: z.enum(educationTypes).default("school"),
   topic: requiredText("Сабақ тақырыбы", 180),
   section: requiredText("Бөлім", 160),
   learningObjective: requiredText("Оқу мақсаты", 500),
@@ -23,6 +27,24 @@ export const lessonFormSchema = z.object({
   sourceText: z.string().max(50000).default(""),
 });
 
+function validateLessonGrade(
+  value: { grade: string; educationType: EducationType },
+  context: z.RefinementCtx,
+) {
+  const grade = Number(value.grade);
+  const maximum = value.educationType === "school" ? 11 : 4;
+  if (!Number.isInteger(grade) || grade < 1 || grade > maximum) {
+    context.addIssue({
+      code: "custom",
+      path: ["grade"],
+      message: value.educationType === "school"
+        ? "Сыныпты 1–11 аралығынан таңдаңыз."
+        : "Курсты 1–4 аралығынан таңдаңыз.",
+    });
+  }
+}
+
+export const lessonFormSchema = lessonFormFields.superRefine(validateLessonGrade);
 export type LessonFormInput = z.input<typeof lessonFormSchema>;
 export type LessonForm = z.output<typeof lessonFormSchema>;
 
@@ -36,10 +58,10 @@ export const openLessonFormats = [
   "Кіріктірілген сабақ",
 ] as const;
 
-export const openLessonFormSchema = lessonFormSchema.extend({
+export const openLessonFormSchema = lessonFormFields.extend({
   format: z.enum(openLessonFormats),
   technologies: z.string().trim().min(1, "Оқыту технологияларын көрсетіңіз").max(500),
-});
+}).superRefine(validateLessonGrade);
 
 export type OpenLessonForm = z.output<typeof openLessonFormSchema>;
 
@@ -61,6 +83,7 @@ export interface LessonPlanDocument {
   date: string;
   teacher: string;
   grade: string;
+  educationType?: EducationType;
   studentCount: number;
   learningObjective: string;
   lessonObjective: string;
@@ -74,6 +97,7 @@ export interface OpenLessonDocument {
   title: string;
   subject: string;
   grade: string;
+  educationType?: EducationType;
   teacher: string;
   date: string;
   studentCount: number;
@@ -98,12 +122,13 @@ const lessonStageSchema = z.object({
 
 export const lessonPlanDocumentSchema = z.object({
   documentType: z.literal("ҚМЖ"),
-  title: requiredText("Жоспар атауы", 200),
+  title: requiredText("Жоспар атауы", 220),
   subject: requiredText("Пән", 100),
   section: requiredText("Бөлім", 160),
   date: z.iso.date(),
   teacher: requiredText("Педагог", 140),
   grade: requiredText("Сынып", 20),
+  educationType: z.enum(educationTypes).optional(),
   studentCount: z.number().int().min(1).max(60),
   learningObjective: requiredText("Оқу мақсаты", 500),
   lessonObjective: requiredText("Сабақ мақсаты", 500),
@@ -117,6 +142,7 @@ export const openLessonDocumentSchema = z.object({
   title: requiredText("Сабақ атауы", 220),
   subject: requiredText("Пән", 100),
   grade: requiredText("Сынып", 20),
+  educationType: z.enum(educationTypes).optional(),
   teacher: requiredText("Педагог", 140),
   date: z.iso.date(),
   studentCount: z.number().int().min(1).max(60),

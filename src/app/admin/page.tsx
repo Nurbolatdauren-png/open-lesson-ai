@@ -6,7 +6,7 @@ export default async function AdminPage() {
   try {
     await requireRole(["admin", "super_admin"]);
   } catch {
-    redirect("/");
+    redirect("/dashboard");
   }
   return <AdminWorkspace />;
 }

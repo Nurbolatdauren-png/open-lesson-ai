@@ -9,17 +9,47 @@ const preferencesSchema = z.object({
   system: z.boolean(),
 });
 
+const educationTypeSchema = z.enum(["school", "college", "university"]);
+
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   avatarPath: z.string().max(300).nullable().optional(),
   locale: z.enum(["kk", "ru"]).optional(),
   theme: z.enum(["light", "dark"]).optional(),
   notificationPreferences: preferencesSchema.optional(),
+  educationType: educationTypeSchema.optional(),
+  educationYear: z.number().int().min(1).max(11).optional(),
+}).superRefine((value, context) => {
+  if ((value.educationType === undefined) !== (value.educationYear === undefined)) {
+    context.addIssue({ code: "custom", path: ["educationYear"], message: "Білім түрі мен сынып/курс қатар берілуі керек." });
+    return;
+  }
+  if (value.educationType && value.educationYear !== undefined) {
+    const maximum = value.educationType === "school" ? 11 : 4;
+    if (value.educationYear > maximum) {
+      context.addIssue({
+        code: "custom",
+        path: ["educationYear"],
+        message: value.educationType === "school" ? "Сынып 1–11 аралығында болуы керек." : "Курс 1–4 аралығында болуы керек.",
+      });
+    }
+  }
 }).refine((value) => Object.keys(value).length > 0, {
   message: "Өзгертетін профиль өрісін таңдаңыз.",
 });
 
 const profileColumns = "id, full_name, avatar_path, role, locale, theme, notification_preferences, created_at, last_activity_at";
+
+function getEducationMetadata(metadata: Record<string, unknown> | undefined) {
+  const type = educationTypeSchema.safeParse(metadata?.education_type);
+  const year = metadata?.education_year;
+  if (!type.success || typeof year !== "number" || !Number.isInteger(year)) {
+    return { education_type: null, education_year: null };
+  }
+  const maximum = type.data === "school" ? 11 : 4;
+  if (year < 1 || year > maximum) return { education_type: null, education_year: null };
+  return { education_type: type.data, education_year: year };
+}
 
 async function parseRequestBody(request: Request) {
   try {
@@ -117,7 +147,12 @@ export async function GET() {
     }
 
     return Response.json({
-      profile: { ...profile, email: user.email ?? "", avatar_url: avatarUrl },
+      profile: {
+        ...profile,
+        ...getEducationMetadata(user.user_metadata),
+        email: user.email ?? "",
+        avatar_url: avatarUrl,
+      },
     });
   } catch (error) {
     return errorResponse(error);
@@ -153,12 +188,27 @@ export async function PATCH(request: Request) {
       updates.notification_preferences = parsed.data.notificationPreferences;
     }
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .update(updates)
-      .eq("id", user.id)
-      .select(profileColumns)
-      .maybeSingle();
+    if (parsed.data.educationType !== undefined && parsed.data.educationYear !== undefined) {
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: {
+          ...user.user_metadata,
+          education_type: parsed.data.educationType,
+          education_year: parsed.data.educationYear,
+        },
+      });
+      if (metadataError) {
+        logSafeError("Profile education metadata update failed", metadataError, {
+          operation: "auth.updateUser education metadata",
+          httpStatus: 503,
+        });
+        throw new ApiError("Білім деңгейін сақтау мүмкін болмады.", 503);
+      }
+    }
+
+    const profileQuery = Object.keys(updates).length
+      ? supabase.from("profiles").update(updates).eq("id", user.id).select(profileColumns).maybeSingle()
+      : supabase.from("profiles").select(profileColumns).eq("id", user.id).maybeSingle();
+    const { data, error } = await profileQuery;
     if (error) {
       logSafeError("Profile update query failed", error, {
         operation: "profiles.update own profile",
@@ -172,7 +222,19 @@ export async function PATCH(request: Request) {
     if (!data) throw new ApiError("Профиль жазбасы табылмады (PROFILE_NOT_FOUND).", 404);
 
     return Response.json({
-      profile: { ...data, email: user.email ?? "" },
+      profile: {
+        ...data,
+        ...getEducationMetadata({
+          ...user.user_metadata,
+          ...(parsed.data.educationType !== undefined && parsed.data.educationYear !== undefined
+            ? {
+                education_type: parsed.data.educationType,
+                education_year: parsed.data.educationYear,
+              }
+            : {}),
+        }),
+        email: user.email ?? "",
+      },
     });
   } catch (error) {
     return errorResponse(error);

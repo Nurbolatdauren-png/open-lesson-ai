@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
     const aiStatus = getAiRuntimeStatus();
     if (!aiStatus.configured) {
-      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
+      throw new ApiError("Сервердегі Lareper API конфигурациясы (кілт, URL немесе модель) бапталмаған.", 503);
     }
     if (!aiStatus.imageConfigured) {
       throw new ApiError("Сурет жасау үшін Lareper қолдайтын OPENAI_IMAGE_MODEL мәнін серверге енгізіңіз.", 503);

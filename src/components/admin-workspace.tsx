@@ -418,7 +418,19 @@ function roleLabel(role: AdminUser["role"]) {
   return role === "super_admin" ? "Super Admin" : role === "admin" ? "Admin" : "Мұғалім";
 }
 function StatCard({ title, value, icon: Icon, loading }: { title: string; value: number | undefined; icon: typeof Gauge; loading: boolean }) {
-  return <div className="dashboard-card p-4"><div className="flex items-center justify-between"><p className="text-xs font-medium text-slate-400">{title}</p><Icon size={17} className="text-[#78866A]" /></div><p className="mt-3 text-2xl font-extrabold text-navy">{loading && value === undefined ? "—" : (value ?? "—")}</p></div>;
+  return (
+    <div className="dashboard-card p-4" aria-busy={loading && value === undefined}>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium text-slate-400">{title}</p>
+        <Icon size={17} className="text-[#78866A]" />
+      </div>
+      <p className="mt-3 text-2xl font-extrabold text-navy">
+        {loading && value === undefined
+          ? <span className="skeleton block h-8 w-20 rounded-lg" aria-label="Жүктелуде" />
+          : (value ?? "—")}
+      </p>
+    </div>
+  );
 }
 function StatusRow({ icon: Icon, title, status, good }: { icon: typeof Gauge; title: string; status: string; good: boolean }) {
   return <div className="mt-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3"><span className="flex items-center gap-2 text-xs font-semibold text-slate-600"><Icon size={15} />{title}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${good ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{status}</span></div>;

@@ -16,17 +16,18 @@ export default function LayoutShell({
   const pathname = usePathname();
 
   if (
+    ["/", "/support-project"].includes(pathname) ||
     pathname.startsWith("/join/") ||
     ["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname)
   ) return <>{children}</>;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="app-shell min-h-screen bg-background">
 
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"
+          className="app-overlay fixed inset-0 z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -38,7 +39,7 @@ export default function LayoutShell({
       />
 
       {/* Main Content */}
-      <div className="min-h-screen lg:ml-[270px]">
+      <div className="app-main-column relative z-[1] min-h-screen lg:ml-[270px]">
 
         {/* Header */}
         <Header
@@ -46,7 +47,7 @@ export default function LayoutShell({
         />
 
         {/* Page Content */}
-        <main className="px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        <main className="relative px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           {children}
         </main>
 

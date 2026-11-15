@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getAiSystemInstruction } from "@/lib/ai/prompts";
+import { getAiSystemInstruction, getProfileLocale } from "@/lib/ai/prompts";
 import {
   createLareperCompletion,
   getAiRuntimeStatus,
@@ -47,12 +47,14 @@ function expectedCount(type: "presentation" | "tasks" | "quiz", form: Record<str
   return count;
 }
 
-function promptFor(type: "presentation" | "tasks" | "quiz", form: Record<string, string>, count: number) {
+function promptFor(type: "presentation" | "tasks" | "quiz", form: Record<string, string>, count: number, locale: "kk" | "ru") {
+  const language = locale === "ru" ? "Орыс" : "Қазақ";
   const typeInstruction = type === "presentation"
-    ? `Қазақ тілінде дәл ${count} слайдтан тұратын мазмұн жаса. Әр слайдтың қысқа атауы, негізгі мәтіні, тақырыпқа нақты сай визуал идеясы және қорытындысы болсын. Слайдты ұзақ абзацпен толтырма; кіріспе, оқу мақсаты, мазмұнды зерттеу, қолдану және қорытынды логикасын сақта.`
-    : `Қазақ тілінде дәл ${count} ${type === "quiz" ? "тест сұрағын" : "оқу тапсырмасын"} жаса. Әр бөлімде нақты тапсырма, орындау нұсқауы, күтілетін жауап, түсіндірме, бағалау критерийі, дескриптор және ұпай болсын. Тестте нұсқалар мен дұрыс жауапты көрсет. Тапсырмалар формат пен ойлау дағдысы жағынан қайталанбасын.`;
+    ? `${language} тілінде дәл ${count} слайдтан тұратын мазмұн жаса. Әр слайдтың қысқа атауы, негізгі мәтіні, тақырыпқа нақты сай визуал идеясы және қорытындысы болсын. Слайдты ұзақ абзацпен толтырма; кіріспе, оқу мақсаты, мазмұнды зерттеу, қолдану және қорытынды логикасын сақта.`
+    : `${language} тілінде дәл ${count} ${type === "quiz" ? "тест сұрағын" : "оқу тапсырмасын"} жаса. Әр бөлімде нақты тапсырма, орындау нұсқауы, күтілетін жауап, түсіндірме, бағалау критерийі, дескриптор және ұпай болсын. Тестте нұсқалар мен дұрыс жауапты көрсет. Тапсырмалар формат пен ойлау дағдысы жағынан қайталанбасын.`;
   return [
     "Қазақстан мектебінің мұғаліміне арнап тек сұралған мазмұнды JSON пішімінде жаса.",
+    `Мәтін мазмұнын ${language} тілінде жаз.`,
     typeInstruction,
     "Барлық ұсыныс пәнге, сыныпқа, тақырыпқа және оқу мақсатына сай болсын. Тарихи не ғылыми деректі ойдан шығарма; дерек берілмесе, тексеруді мұғалімге ескерт.",
     "Шығыстың пішімі: {\"sections\":[{\"title\":\"...\",\"content\":\"...\"}]}. Markdown қоршауын қоспа.",
@@ -79,6 +81,7 @@ export async function POST(request: Request) {
     const parsed = requestSchema.safeParse(raw);
     if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message || "Форма деректерін тексеріңіз.", 400);
     const { type, form } = parsed.data;
+    const locale = await getProfileLocale(supabase, user.id);
     validateRequiredFields(type, form);
     const count = expectedCount(type, form);
 
@@ -86,8 +89,8 @@ export async function POST(request: Request) {
 
     try {
       const text = await createLareperCompletion([
-        { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks") },
-        { role: "user", content: promptFor(type, form, count) },
+        { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks", locale) },
+        { role: "user", content: promptFor(type, form, count, locale) },
       ], { json: true, maxTokens: 8192, temperature: 0.3 });
       if (!text) throw new Error("Lareper бос жауап қайтарды.");
       const output = outputSchema.parse(JSON.parse(text));

@@ -9,7 +9,7 @@ import {
   LareperError,
   readLareperStream,
 } from "@/lib/ai/lareper";
-import { getAiSystemInstruction } from "@/lib/ai/prompts";
+import { getAiSystemInstruction, getProfileLocale } from "@/lib/ai/prompts";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 import { createUserNotification } from "@/lib/supabase/notifications";
@@ -29,9 +29,10 @@ export async function POST(request: Request) {
     const user = await requireTeacher();
     const supabase = await getSupabaseServerClient();
     if (!supabase) throw new ApiError("Supabase сервер конфигурациясы бапталмаған.", 503);
+    const locale = await getProfileLocale(supabase, user.id);
     const aiStatus = getAiRuntimeStatus();
     if (!aiStatus.configured) {
-      throw new ApiError("Сервердегі Lareper API кілті немесе моделі бапталмаған.", 503);
+      throw new ApiError("Сервердегі Lareper API конфигурациясы (кілт, URL немесе модель) бапталмаған.", 503);
     }
 
     let raw: unknown;
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     }
 
     const messages: AiMessage[] = [
-      { role: "system", content: getAiSystemInstruction(mode) },
+      { role: "system", content: getAiSystemInstruction(mode, locale) },
       ...(priorMessages || []).map((item): AiMessage => ({
         role: item.role === "assistant" ? "assistant" : "user",
         content: item.content,

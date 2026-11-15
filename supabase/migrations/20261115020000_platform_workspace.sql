@@ -1,7 +1,12 @@
+begin;
+
 do $$
 begin
   if to_regclass('public.ai_usage_logs') is null then
     raise exception 'Apply 20261115000000_ai_workspace.sql first: public.ai_usage_logs is missing.';
+  end if;
+  if to_regclass('auth.users') is null then
+    raise exception 'Supabase Auth is required: auth.users is missing.';
   end if;
   if to_regclass('storage.objects') is null or to_regclass('storage.buckets') is null then
     raise exception 'Supabase Storage is required: storage.objects and storage.buckets must exist.';
@@ -13,6 +18,264 @@ begin
       and c.relrowsecurity
   ) then
     raise exception 'Supabase Storage RLS must be enabled on storage.objects.';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  incompatible_columns text;
+  unexpected_policies text;
+begin
+  if to_regclass('public.profiles') is not null then
+    select pg_catalog.string_agg(
+      pg_catalog.format('%I expected %s, found %s', expected.column_name, expected.udt_name, actual.udt_name),
+      ', ' order by expected.column_name
+    )
+    into incompatible_columns
+    from (
+      values
+        ('id', 'uuid'),
+        ('full_name', 'text'),
+        ('avatar_path', 'text'),
+        ('role', 'text'),
+        ('locale', 'text'),
+        ('theme', 'text'),
+        ('notification_preferences', 'jsonb'),
+        ('created_at', 'timestamptz'),
+        ('updated_at', 'timestamptz'),
+        ('last_activity_at', 'timestamptz'),
+        ('user_id', 'uuid'),
+        ('email', 'text')
+    ) as expected(column_name, udt_name)
+    join information_schema.columns actual
+      on actual.table_schema = 'public'
+     and actual.table_name = 'profiles'
+     and actual.column_name = expected.column_name
+    where actual.udt_name <> expected.udt_name;
+
+    if incompatible_columns is not null then
+      raise exception 'Incompatible existing public.profiles columns: %. Resolve the schema manually before applying this migration.', incompatible_columns;
+    end if;
+  end if;
+
+  select pg_catalog.string_agg(
+    pg_catalog.format('%I.%I (%s)', p.tablename, p.policyname, p.permissive),
+    ', ' order by p.tablename, p.policyname
+  )
+  into unexpected_policies
+  from pg_catalog.pg_policies p
+  where p.schemaname = 'public'
+    and p.tablename in (
+      'profiles',
+      'user_documents',
+      'support_conversations',
+      'support_messages',
+      'notifications',
+      'activity_logs',
+      'platform_settings'
+    )
+    and not exists (
+      select 1
+      from (
+        values
+          ('profiles', 'profiles_owner_or_admin_select'),
+          ('profiles', 'profiles_owner_select'),
+          ('profiles', 'profiles_owner_update'),
+          ('profiles', 'profiles_recovery_admin_select'),
+          ('user_documents', 'user_documents_owner_all'),
+          ('support_conversations', 'support_conversations_member_select'),
+          ('support_conversations', 'support_conversations_owner_insert'),
+          ('support_conversations', 'support_conversations_admin_update'),
+          ('support_messages', 'support_messages_member_select'),
+          ('support_messages', 'support_messages_member_insert'),
+          ('support_messages', 'support_messages_member_read_update'),
+          ('notifications', 'notifications_owner_select'),
+          ('notifications', 'notifications_owner_update'),
+          ('activity_logs', 'activity_logs_owner_or_admin_select'),
+          ('platform_settings', 'platform_settings_authenticated_select'),
+          ('platform_settings', 'platform_settings_super_admin_write'),
+          ('platform_settings', 'platform_settings_admin_select')
+      ) as expected(table_name, policy_name)
+      where expected.table_name = p.tablename
+        and expected.policy_name = p.policyname
+    );
+
+  if unexpected_policies is not null then
+    raise exception 'Unexpected existing public-table RLS policies: %. Review them before applying this migration; no unknown policy was removed.', unexpected_policies;
+  end if;
+end;
+$$;
+
+do $$
+declare
+  policy_row record;
+  qual_normalized text;
+  check_normalized text;
+  helper_is_safe boolean;
+begin
+  if to_regclass('public.profiles') is null then
+    return;
+  end if;
+
+  for policy_row in
+    select p.polname,
+           p.polcmd,
+           p.polpermissive,
+           p.polroles,
+           pg_catalog.pg_get_expr(p.polqual, p.polrelid) as using_expression,
+           pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) as check_expression
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname in (
+        'profiles_owner_select',
+        'profiles_owner_update',
+        'profiles_recovery_admin_select',
+        'profiles_owner_or_admin_select'
+      )
+  loop
+    if not policy_row.polpermissive
+      or policy_row.polroles <> array['authenticated'::regrole::oid] then
+      raise exception 'Known profiles policy % has unexpected permissiveness or role targets.', policy_row.polname;
+    end if;
+
+    qual_normalized := pg_catalog.lower(coalesce(policy_row.using_expression, ''));
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '(^|[^a-z0-9_])select[[:space:]]+auth[.]uid[(][)]([[:space:]]*::[[:space:]]*uuid)?([[:space:]]+as[[:space:]]+uid)?',
+      '\1owner_uid',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '(^|[^a-z0-9_])auth[.]uid[(][)]([[:space:]]*::[[:space:]]*uuid)?',
+      '\1owner_uid',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      'public[.]profiles_is_platform_admin[(][)]([[:space:]]+as[[:space:]]+[a-z0-9_]+)?',
+      'platform_admin',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      'public[.]is_platform_admin[(][)]([[:space:]]+as[[:space:]]+[a-z0-9_]+)?',
+      'platform_admin',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '(^|[^a-z0-9_.])profiles_is_platform_admin[(][)]([[:space:]]+as[[:space:]]+[a-z0-9_]+)?',
+      '\1platform_admin',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '(^|[^a-z0-9_.])is_platform_admin[(][)]([[:space:]]+as[[:space:]]+[a-z0-9_]+)?',
+      '\1platform_admin',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '(^|[^a-z0-9_])select[[:space:]]+',
+      '\1',
+      'g'
+    );
+    qual_normalized := pg_catalog.regexp_replace(
+      qual_normalized,
+      '[[:space:]()"]',
+      '',
+      'g'
+    );
+    qual_normalized := pg_catalog.replace(qual_normalized, '::uuid', '');
+
+    check_normalized := pg_catalog.lower(coalesce(policy_row.check_expression, ''));
+    check_normalized := pg_catalog.regexp_replace(
+      check_normalized,
+      '(^|[^a-z0-9_])select[[:space:]]+auth[.]uid[(][)]([[:space:]]*::[[:space:]]*uuid)?([[:space:]]+as[[:space:]]+uid)?',
+      '\1owner_uid',
+      'g'
+    );
+    check_normalized := pg_catalog.regexp_replace(
+      check_normalized,
+      '(^|[^a-z0-9_])auth[.]uid[(][)]([[:space:]]*::[[:space:]]*uuid)?',
+      '\1owner_uid',
+      'g'
+    );
+    check_normalized := pg_catalog.regexp_replace(
+      check_normalized,
+      '[[:space:]()"]',
+      '',
+      'g'
+    );
+    check_normalized := pg_catalog.replace(check_normalized, '::uuid', '');
+
+    if policy_row.polname = 'profiles_owner_select'
+      and (policy_row.polcmd <> 'r'
+        or qual_normalized <> 'id=owner_uid'
+        or policy_row.check_expression is not null) then
+      raise exception 'profiles_owner_select is not the expected authenticated owner-only SELECT policy.';
+    elsif policy_row.polname = 'profiles_owner_update'
+      and (policy_row.polcmd <> 'w'
+        or qual_normalized <> 'id=owner_uid'
+        or check_normalized <> 'id=owner_uid') then
+      raise exception 'profiles_owner_update is not the expected authenticated owner-only UPDATE policy.';
+    elsif policy_row.polname = 'profiles_recovery_admin_select'
+      and (policy_row.polcmd <> 'r'
+        or qual_normalized <> 'platform_admin'
+        or policy_row.check_expression is not null) then
+      raise exception 'profiles_recovery_admin_select does not use the verified admin helper.';
+    elsif policy_row.polname = 'profiles_owner_or_admin_select'
+      and (policy_row.polcmd <> 'r'
+        or qual_normalized <> 'id=owner_uidorplatform_admin'
+        or policy_row.check_expression is not null) then
+      raise exception 'profiles_owner_or_admin_select has an unexpected predicate.';
+    end if;
+  end loop;
+
+  if exists (
+    select 1
+    from pg_catalog.pg_proc p
+    where p.oid = pg_catalog.to_regprocedure('public.profiles_is_platform_admin()')
+  ) or exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname = 'profiles_recovery_admin_select'
+  ) then
+    select exists (
+      select 1
+      from pg_catalog.pg_proc p
+      join pg_catalog.pg_language l on l.oid = p.prolang
+      where p.oid = pg_catalog.to_regprocedure('public.profiles_is_platform_admin()')
+        and l.lanname = 'sql'
+        and p.prorettype = 'boolean'::regtype
+        and p.provolatile = 's'
+        and p.prosecdef
+        and pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
+        and coalesce((
+          select count(*) = 1 and pg_catalog.bool_and(cfg.option_value = '')
+          from pg_catalog.pg_options_to_table(p.proconfig) cfg
+          where cfg.option_name = 'search_path'
+        ), false)
+        and pg_catalog.lower(pg_catalog.btrim(
+          pg_catalog.regexp_replace(p.prosrc, '[[:space:]]+', ' ', 'g')
+        )) = 'select exists ( select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in (''admin'', ''super_admin'') );'
+        and pg_catalog.has_function_privilege(
+          'authenticated', p.oid, 'EXECUTE'
+        )
+        and not pg_catalog.has_function_privilege(
+          'anon', p.oid, 'EXECUTE'
+        )
+        and not pg_catalog.has_function_privilege(
+          'service_role', p.oid, 'EXECUTE'
+        )
+    ) into helper_is_safe;
+
+    if not helper_is_safe then
+      raise exception 'profiles_is_platform_admin() is missing or does not have the expected definition, SECURITY DEFINER settings, search_path, owner, or EXECUTE privileges.';
+    end if;
   end if;
 end;
 $$;
@@ -63,24 +326,102 @@ begin
 end;
 $$;
 
-alter table public.profiles drop constraint if exists profiles_role_check;
-alter table public.profiles add constraint profiles_role_check
-  check (role in ('super_admin', 'admin', 'teacher')) not valid;
+do $$
+declare
+  role_chk_def text;
+  normalized_role_chk text;
+  role_chk_type text;
+begin
+  if exists (
+    select 1
+    from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.profiles'::regclass
+      and c.contype = 'c'
+      and c.conname <> 'profiles_role_check'
+      and pg_catalog.pg_get_constraintdef(c.oid, false) ~* '(^|[^a-z_])role([^a-z_]|$)'
+  ) then
+    raise exception 'An additional CHECK constraint references profiles.role. Review it manually; no unknown constraint will be removed.';
+  end if;
+
+  select c.contype::text, pg_catalog.pg_get_constraintdef(c.oid, false)
+  into role_chk_type, role_chk_def
+  from pg_catalog.pg_constraint c
+  where c.conrelid = 'public.profiles'::regclass
+    and c.conname = 'profiles_role_check';
+
+  if role_chk_def is not null then
+    if role_chk_type <> 'c' then
+      raise exception 'profiles_role_check exists but is not a CHECK constraint.';
+    end if;
+
+    normalized_role_chk := pg_catalog.lower(
+      pg_catalog.regexp_replace(
+        pg_catalog.regexp_replace(role_chk_def, '[[:space:]()]', '', 'g'),
+        '::text',
+        '',
+        'g'
+      )
+    );
+    if normalized_role_chk is distinct from
+       'checkrole=anyarray[''super_admin'',''admin'',''teacher'']' then
+      raise exception 'Existing profiles_role_check has an incompatible definition: %. Resolve it manually; this migration will not remove it.', role_chk_def;
+    end if;
+  else
+    alter table public.profiles add constraint profiles_role_check
+      check (role in ('super_admin', 'admin', 'teacher')) not valid;
+  end if;
+end;
+$$;
+
 alter table public.profiles alter column role set default 'teacher';
 alter table public.profiles alter column role set not null;
 
 create or replace function public.profile_set_updated_at()
 returns trigger
 language plpgsql
+security invoker
 set search_path = ''
 as $$
 begin
-  new.updated_at = pg_catalog.now();
+  if new.id is distinct from old.id then
+    raise exception 'Profile ID cannot be changed'
+      using errcode = '42501';
+  end if;
+
+  if new.role is distinct from old.role
+     and auth.role() is distinct from 'service_role'
+     and session_user <> 'postgres' then
+    raise exception 'Only service_role or postgres may change profile roles'
+      using errcode = '42501';
+  end if;
+
+  if row(
+    new.full_name,
+    new.avatar_path,
+    new.role,
+    new.locale,
+    new.theme,
+    new.notification_preferences,
+    new.created_at,
+    new.last_activity_at
+  ) is distinct from row(
+    old.full_name,
+    old.avatar_path,
+    old.role,
+    old.locale,
+    old.theme,
+    old.notification_preferences,
+    old.created_at,
+    old.last_activity_at
+  ) then
+    new.updated_at := pg_catalog.now();
+  end if;
+
   return new;
 end;
 $$;
 
-revoke all on function public.profile_set_updated_at() from public, anon, authenticated;
+revoke all on function public.profile_set_updated_at() from public, anon, authenticated, service_role;
 drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
 before update on public.profiles
@@ -104,13 +445,17 @@ begin
 end;
 $$;
 
-revoke all on function public.touch_profile_activity() from public, anon, authenticated;
+revoke all on function public.touch_profile_activity() from public, anon, authenticated, service_role;
 grant execute on function public.touch_profile_activity() to authenticated;
 
 do $$
 declare
   has_legacy_user_id boolean;
   legacy_user_id_mismatch boolean;
+  profile_id_attnum smallint;
+  auth_id_attnum smallint;
+  exact_fk_count integer;
+  exact_fk_name text;
 begin
   select exists (
     select 1 from information_schema.columns
@@ -132,13 +477,6 @@ begin
     raise exception 'profiles.user_id must be uuid before it can be copied to profiles.id.';
   end if;
 
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
-  ) then
-    execute 'update public.profiles set id = user_id where id is null';
-  end if;
-
   if has_legacy_user_id then
     execute 'select exists (select 1 from public.profiles where user_id is not null and id is distinct from user_id)'
       into legacy_user_id_mismatch;
@@ -147,7 +485,7 @@ begin
     end if;
   end if;
   if exists (select 1 from public.profiles where id is null) then
-    raise exception 'Cannot secure profiles: existing rows have no id after legacy user_id backfill.';
+    raise exception 'Cannot secure profiles: existing rows have NULL id values. Resolve them without changing existing profile IDs.';
   end if;
 
   if exists (
@@ -177,6 +515,81 @@ begin
   ) then
     create unique index if not exists profiles_id_uidx on public.profiles (id);
   end if;
+
+  select a.attnum into profile_id_attnum
+  from pg_catalog.pg_attribute a
+  where a.attrelid = 'public.profiles'::regclass
+    and a.attname = 'id'
+    and not a.attisdropped;
+
+  select a.attnum into auth_id_attnum
+  from pg_catalog.pg_attribute a
+  where a.attrelid = 'auth.users'::regclass
+    and a.attname = 'id'
+    and not a.attisdropped;
+
+  select count(*) into exact_fk_count
+  from pg_catalog.pg_constraint c
+  where c.conrelid = 'public.profiles'::regclass
+    and c.contype = 'f'
+    and c.confrelid = 'auth.users'::regclass
+    and c.conkey = array[profile_id_attnum]::smallint[]
+    and c.confkey = array[auth_id_attnum]::smallint[]
+    and c.confdeltype = 'c';
+
+  if exists (
+    select 1
+    from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.profiles'::regclass
+      and c.conname = 'profiles_auth_user_fkey'
+      and not (
+        c.contype = 'f'
+        and c.confrelid = 'auth.users'::regclass
+        and c.conkey = array[profile_id_attnum]::smallint[]
+        and c.confkey = array[auth_id_attnum]::smallint[]
+        and c.confdeltype = 'c'
+      )
+  ) then
+    raise exception 'profiles_auth_user_fkey exists with an incompatible definition.';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.profiles'::regclass
+      and c.contype = 'f'
+      and profile_id_attnum = any(c.conkey)
+      and not (
+        c.confrelid = 'auth.users'::regclass
+        and c.conkey = array[profile_id_attnum]::smallint[]
+        and c.confkey = array[auth_id_attnum]::smallint[]
+        and c.confdeltype = 'c'
+      )
+  ) then
+    raise exception 'public.profiles has a conflicting foreign key involving id. Review constraints manually.';
+  end if;
+
+  if exact_fk_count > 1 then
+    raise exception 'public.profiles has duplicate id-to-auth.users cascading foreign keys.';
+  elsif exact_fk_count = 1 then
+    select c.conname
+    into exact_fk_name
+    from pg_catalog.pg_constraint c
+    where c.conrelid = 'public.profiles'::regclass
+      and c.contype = 'f'
+      and c.confrelid = 'auth.users'::regclass
+      and c.conkey = array[profile_id_attnum]::smallint[]
+      and c.confkey = array[auth_id_attnum]::smallint[]
+      and c.confdeltype = 'c';
+
+    if exact_fk_name <> 'profiles_auth_user_fkey' then
+      execute pg_catalog.format(
+        'alter table public.profiles rename constraint %I to profiles_auth_user_fkey',
+        exact_fk_name
+      );
+    end if;
+  end if;
+
   if exists (
     select 1 from public.profiles p
     left join auth.users u on u.id = p.id
@@ -185,14 +598,14 @@ begin
     raise exception 'profiles contains IDs without matching auth.users rows.';
   end if;
   if not exists (
-    select 1 from pg_constraint
+    select 1 from pg_catalog.pg_constraint
     where conrelid = 'public.profiles'::regclass and conname = 'profiles_role_check'
   ) then
     alter table public.profiles add constraint profiles_role_check
       check (role in ('super_admin', 'admin', 'teacher')) not valid;
   end if;
   if not exists (
-    select 1 from pg_constraint
+    select 1 from pg_catalog.pg_constraint
     where conrelid = 'public.profiles'::regclass and conname = 'profiles_auth_user_fkey'
   ) then
     alter table public.profiles add constraint profiles_auth_user_fkey
@@ -201,6 +614,8 @@ begin
   alter table public.profiles validate constraint profiles_auth_user_fkey;
 end;
 $$;
+
+alter table public.profiles validate constraint profiles_role_check;
 
 create table if not exists public.user_documents (
   id uuid primary key default gen_random_uuid(),
@@ -246,7 +661,7 @@ begin
 end;
 $$;
 
-revoke all on function public.touch_support_conversation() from public, anon, authenticated;
+revoke all on function public.touch_support_conversation() from public, anon, authenticated, service_role;
 
 drop trigger if exists support_message_touch_conversation on public.support_messages;
 create trigger support_message_touch_conversation
@@ -285,7 +700,7 @@ begin
 end;
 $$;
 
-revoke all on function public.create_support_conversation(text, text) from public, anon;
+revoke all on function public.create_support_conversation(text, text) from public, anon, service_role;
 grant execute on function public.create_support_conversation(text, text) to authenticated;
 
 create table if not exists public.notifications (
@@ -357,10 +772,46 @@ as $$
   );
 $$;
 
-revoke all on function public.is_platform_admin() from public, anon;
-revoke all on function public.is_platform_super_admin() from public, anon;
+revoke all on function public.is_platform_admin() from public, anon, service_role;
+revoke all on function public.is_platform_super_admin() from public, anon, service_role;
 grant execute on function public.is_platform_admin() to authenticated;
 grant execute on function public.is_platform_super_admin() to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_language l on l.oid = p.prolang
+    join pg_catalog.pg_roles owner_role on owner_role.oid = p.proowner
+    where p.oid = pg_catalog.to_regprocedure('public.is_platform_admin()')
+      and l.lanname = 'sql'
+      and p.prorettype = 'boolean'::regtype
+      and p.provolatile = 's'
+      and p.prosecdef
+      and (owner_role.rolsuper or owner_role.rolbypassrls)
+      and coalesce((
+        select count(*) = 1 and pg_catalog.bool_and(cfg.option_value = '')
+        from pg_catalog.pg_options_to_table(p.proconfig) cfg
+        where cfg.option_name = 'search_path'
+      ), false)
+      and pg_catalog.lower(pg_catalog.btrim(
+        pg_catalog.regexp_replace(p.prosrc, '[[:space:]]+', ' ', 'g')
+      )) = 'select exists ( select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in (''super_admin'', ''admin'') );'
+      and pg_catalog.has_function_privilege(
+        'authenticated', p.oid, 'EXECUTE'
+      )
+      and not pg_catalog.has_function_privilege(
+        'anon', p.oid, 'EXECUTE'
+      )
+      and not pg_catalog.has_function_privilege(
+        'service_role', p.oid, 'EXECUTE'
+      )
+  ) then
+    raise exception 'public.is_platform_admin() is not a verified RLS-safe SECURITY DEFINER helper.';
+  end if;
+end;
+$$;
 
 create or replace function public.get_platform_analytics(p_days integer default 7)
 returns jsonb
@@ -449,7 +900,7 @@ begin
 end;
 $$;
 
-revoke all on function public.get_platform_analytics(integer) from public, anon;
+revoke all on function public.get_platform_analytics(integer) from public, anon, service_role;
 grant execute on function public.get_platform_analytics(integer) to authenticated;
 
 create or replace function public.create_platform_notification(
@@ -488,7 +939,8 @@ begin
 end;
 $$;
 
-revoke all on function public.create_platform_notification(uuid, text, text, text, text, jsonb) from public, anon;
+revoke all on function public.create_platform_notification(uuid, text, text, text, text, jsonb)
+  from public, anon, service_role;
 grant execute on function public.create_platform_notification(uuid, text, text, text, text, jsonb) to authenticated;
 
 create or replace function public.notify_platform_admins(
@@ -529,7 +981,7 @@ end;
 $$;
 
 revoke all on function public.notify_platform_admins(text, text, text, text, jsonb)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 grant execute on function public.notify_platform_admins(text, text, text, text, jsonb) to authenticated;
 
 create or replace function public.notify_support_admins(
@@ -594,7 +1046,8 @@ begin
 end;
 $$;
 
-revoke all on function public.notify_support_admins(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.notify_support_admins(uuid, uuid)
+  from public, anon, authenticated, service_role;
 grant execute on function public.notify_support_admins(uuid, uuid) to authenticated;
 
 create or replace function public.sync_profile_from_auth_user()
@@ -661,7 +1114,8 @@ begin
 end;
 $$;
 
-revoke all on function public.sync_profile_from_auth_user() from public, anon, authenticated;
+revoke all on function public.sync_profile_from_auth_user()
+  from public, anon, authenticated, service_role;
 
 drop trigger if exists sync_profile_after_auth_user_change on auth.users;
 create trigger sync_profile_after_auth_user_change
@@ -720,9 +1174,26 @@ revoke all on public.profiles, public.user_documents, public.support_conversatio
   public.support_messages, public.notifications, public.activity_logs, public.platform_settings
   from public, anon, authenticated;
 
+do $$
+declare
+  profile_column record;
+begin
+  for profile_column in
+    select a.attname
+    from pg_catalog.pg_attribute a
+    where a.attrelid = 'public.profiles'::regclass
+      and a.attnum > 0
+      and not a.attisdropped
+  loop
+    execute pg_catalog.format(
+      'revoke select (%1$I), insert (%1$I), update (%1$I), references (%1$I) on table public.profiles from public, anon, authenticated',
+      profile_column.attname
+    );
+  end loop;
+end;
+$$;
+
 grant select on public.profiles to authenticated;
-revoke update (id, full_name, avatar_path, role, locale, theme, notification_preferences,
-  created_at, updated_at, last_activity_at) on public.profiles from public, anon, authenticated;
 grant update (full_name, avatar_path, locale, theme, notification_preferences)
   on public.profiles to authenticated;
 grant select, insert, update, delete on public.user_documents to authenticated;
@@ -734,13 +1205,48 @@ grant update (read_at) on public.notifications to authenticated;
 grant select on public.activity_logs, public.platform_settings to authenticated;
 grant insert, update, delete on public.platform_settings to authenticated;
 
-drop policy if exists profiles_owner_or_admin_select on public.profiles;
-create policy profiles_owner_or_admin_select on public.profiles
-  for select to authenticated using (id = (select auth.uid()) or (select public.is_platform_admin()));
-drop policy if exists profiles_owner_update on public.profiles;
-create policy profiles_owner_update on public.profiles
-  for update to authenticated using (id = (select auth.uid()))
-  with check (id = (select auth.uid()));
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname in ('profiles_owner_select', 'profiles_recovery_admin_select')
+    group by p.polrelid
+    having count(distinct p.polname) = 2
+  ) and not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname = 'profiles_owner_or_admin_select'
+  ) then
+    if pg_catalog.to_regprocedure('public.profiles_is_platform_admin()') is not null then
+      execute 'create policy profiles_owner_or_admin_select on public.profiles
+        for select to authenticated using (
+          id = (select auth.uid()) or (select public.profiles_is_platform_admin())
+        )';
+    elsif pg_catalog.to_regprocedure('public.is_platform_admin()') is not null then
+      execute 'create policy profiles_owner_or_admin_select on public.profiles
+        for select to authenticated using (
+          id = (select auth.uid()) or (select public.is_platform_admin())
+        )';
+    else
+      raise exception 'No verified platform-admin function is available for the profiles SELECT policy.';
+    end if;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname = 'profiles_owner_update'
+  ) then
+    create policy profiles_owner_update on public.profiles
+      for update to authenticated using (id = (select auth.uid()))
+      with check (id = (select auth.uid()));
+  end if;
+end;
+$$;
 
 drop policy if exists user_documents_owner_all on public.user_documents;
 create policy user_documents_owner_all on public.user_documents
@@ -811,9 +1317,6 @@ create policy activity_logs_owner_or_admin_select on public.activity_logs
     or (select public.is_platform_admin())
   );
 
-drop policy if exists platform_settings_authenticated_select on public.platform_settings;
-create policy platform_settings_authenticated_select on public.platform_settings
-  for select to authenticated using (true);
 drop policy if exists platform_settings_super_admin_write on public.platform_settings;
 create policy platform_settings_super_admin_write on public.platform_settings
   for all to authenticated using ((select public.is_platform_super_admin()))
@@ -956,3 +1459,5 @@ create policy user_avatars_private_guard_delete on storage.objects
   );
 
 notify pgrst, 'reload schema';
+
+commit;

@@ -92,13 +92,6 @@ begin
     raise exception 'profiles.user_id must be uuid before it can be copied to profiles.id.';
   end if;
 
-  if exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
-  ) then
-    execute 'update public.profiles set id = user_id where id is null';
-  end if;
-
   if has_legacy_user_id then
     execute 'select exists (select 1 from public.profiles where user_id is not null and id is distinct from user_id)'
       into legacy_user_id_mismatch;
@@ -112,7 +105,7 @@ $$;
 do $$
 begin
   if exists (select 1 from public.profiles where id is null) then
-    raise exception 'Cannot repair profiles: existing rows have no id after legacy user_id backfill.';
+    raise exception 'Cannot repair profiles: existing rows have NULL id values. Resolve them without changing existing profile IDs.';
   end if;
 
   if exists (
@@ -200,14 +193,49 @@ alter table public.profiles alter column updated_at set not null;
 
 alter table public.profiles add constraint profiles_role_check
   check (role in ('super_admin', 'admin', 'teacher')) not valid;
+alter table public.profiles validate constraint profiles_role_check;
 
 create or replace function public.profile_set_updated_at()
 returns trigger
 language plpgsql
+security invoker
 set search_path = ''
 as $$
 begin
-  new.updated_at = pg_catalog.now();
+  if new.id is distinct from old.id then
+    raise exception 'Profile ID cannot be changed'
+      using errcode = '42501';
+  end if;
+
+  if new.role is distinct from old.role
+     and auth.role() is distinct from 'service_role'
+     and session_user <> 'postgres' then
+    raise exception 'Only service_role or postgres may change profile roles'
+      using errcode = '42501';
+  end if;
+
+  if row(
+    new.full_name,
+    new.avatar_path,
+    new.role,
+    new.locale,
+    new.theme,
+    new.notification_preferences,
+    new.created_at,
+    new.last_activity_at
+  ) is distinct from row(
+    old.full_name,
+    old.avatar_path,
+    old.role,
+    old.locale,
+    old.theme,
+    old.notification_preferences,
+    old.created_at,
+    old.last_activity_at
+  ) then
+    new.updated_at := pg_catalog.now();
+  end if;
+
   return new;
 end;
 $$;
@@ -352,22 +380,61 @@ $$;
 
 alter table public.profiles enable row level security;
 revoke all on table public.profiles from public, anon, authenticated;
-revoke update (id, full_name, avatar_path, role, locale, theme, notification_preferences,
-  created_at, updated_at, last_activity_at) on table public.profiles from public, anon, authenticated;
+do $$
+declare
+  profile_column record;
+begin
+  for profile_column in
+    select a.attname
+    from pg_catalog.pg_attribute a
+    where a.attrelid = 'public.profiles'::regclass
+      and a.attnum > 0
+      and not a.attisdropped
+  loop
+    execute pg_catalog.format(
+      'revoke update (%1$I) on table public.profiles from public, anon, authenticated',
+      profile_column.attname
+    );
+  end loop;
+end;
+$$;
 grant select on table public.profiles to authenticated;
 grant update (full_name, avatar_path, locale, theme, notification_preferences)
   on table public.profiles to authenticated;
 
-drop policy if exists profiles_owner_or_admin_select on public.profiles;
-create policy profiles_owner_or_admin_select on public.profiles
-  for select to authenticated
-  using (id = (select auth.uid()) or (select public.is_platform_admin()));
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname = 'profiles_owner_or_admin_select'
+  ) and not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname in ('profiles_owner_select', 'profiles_recovery_admin_select')
+    group by p.polrelid
+    having count(distinct p.polname) = 2
+  ) then
+    create policy profiles_owner_or_admin_select on public.profiles
+      for select to authenticated
+      using (id = (select auth.uid()) or (select public.is_platform_admin()));
+  end if;
 
-drop policy if exists profiles_owner_update on public.profiles;
-create policy profiles_owner_update on public.profiles
-  for update to authenticated
-  using (id = (select auth.uid()))
-  with check (id = (select auth.uid()));
+  if not exists (
+    select 1
+    from pg_catalog.pg_policy p
+    where p.polrelid = 'public.profiles'::regclass
+      and p.polname = 'profiles_owner_update'
+  ) then
+    create policy profiles_owner_update on public.profiles
+      for update to authenticated
+      using (id = (select auth.uid()))
+      with check (id = (select auth.uid()));
+  end if;
+end;
+$$;
 
 create or replace function public.notify_platform_admins(
   p_kind text,
@@ -576,4 +643,5 @@ create policy user_avatars_private_guard_delete on storage.objects
   );
 
 notify pgrst, 'reload schema';
+commit;
 commit;

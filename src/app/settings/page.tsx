@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { educationTypes, type EducationType } from "@/lib/education";
+import { translations } from "@/lib/i18n";
 
 type UserProfile = {
   id: string;
@@ -30,6 +32,8 @@ type UserProfile = {
   avatar_path: string | null;
   avatar_url: string | null;
   locale: "kk" | "ru";
+  education_type: EducationType | null;
+  education_year: number | null;
   theme: "light" | "dark";
   notification_preferences: {
     new_messages: boolean;
@@ -55,6 +59,8 @@ function isProfileResponse(value: unknown): value is { profile: UserProfile } {
     (profile.avatar_path === null || typeof profile.avatar_path === "string") &&
     (profile.avatar_url === null || typeof profile.avatar_url === "string") &&
     ["kk", "ru"].includes(String(profile.locale)) &&
+    (profile.education_type === null || educationTypes.includes(profile.education_type as EducationType)) &&
+    (profile.education_year === null || (typeof profile.education_year === "number" && Number.isInteger(profile.education_year))) &&
     ["light", "dark"].includes(String(profile.theme)) &&
     typeof profile.created_at === "string" &&
     (profile.last_activity_at === null || typeof profile.last_activity_at === "string") &&
@@ -105,7 +111,7 @@ const roleLabel: Record<UserProfile["role"], string> = {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { teacherName, setTeacherName, theme, setTheme, notify } = useApp();
+  const { teacherName, setTeacherName, theme, setTheme, locale, setLocale, notify } = useApp();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileError, setProfileError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -198,6 +204,11 @@ export default function SettingsPage() {
     } catch {
       // The save helper already shows the server error.
     }
+  }
+
+  function changeLocale(value: "kk" | "ru") {
+    setLocale(value);
+    setProfile((current) => current ? { ...current, locale: value } : current);
   }
 
   async function uploadAvatar(event: ChangeEvent<HTMLInputElement>) {
@@ -421,7 +432,13 @@ export default function SettingsPage() {
               <button type="button" onClick={() => void changeTheme("light")} aria-pressed={theme === "light"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "light" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}><Sun size={17} /> Жарық режим</button>
               <button type="button" onClick={() => void changeTheme("dark")} aria-pressed={theme === "dark"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "dark" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}><Moon size={17} /> Қараңғы режим</button>
             </div>
-            <p className="mt-4 text-xs text-slate-400">Интерфейс тілі: Қазақша. Орысша аударма барлық бетке әзірге енгізілмеген.</p>
+            <div className="mt-5 border-t border-slate-100 pt-5">
+              <p className="mb-3 text-sm font-semibold text-slate-700">{translations[locale].language.label}</p>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" onClick={() => changeLocale("kk")} aria-pressed={profile.locale === "kk"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "kk" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.kazakh} · KZ</button>
+                <button type="button" onClick={() => changeLocale("ru")} aria-pressed={profile.locale === "ru"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "ru" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.russian} · RU</button>
+              </div>
+            </div>
           </section>
 
           <section className="dashboard-card p-5 sm:p-7">

@@ -1,252 +1,230 @@
-# Production migration guide
+# OPEN LESSON AI — Supabase and Vercel recovery guide
 
-## Scope and evidence
+## What this audit establishes
 
-This guide is based on a local, read-only review of the migration files. No
-Production connection was made, no SQL was executed, and no Production state was
-verified. Treat the current Production schema, applied migration versions,
-policies, grants, triggers, and stored function bodies as **unknown** until the
-preflight queries have been run by an authorized operator.
+This is a local review of repository SQL and application code only. No
+Supabase/Vercel account was queried, no Production connection was made, and no
+SQL or vendor API request was executed. The live migration history, missing
+columns, policies, bucket settings, and Vercel values therefore remain
+unverified. Run the read-only preflight in
+[`production_preflight.sql`](./production_preflight.sql) in the intended
+project before applying state-changing SQL.
 
-The migration directory contains **eight** SQL files, not six. In addition to
-the seven `20261115...` migrations, it contains the independent quiz migration
-`20260601000000_realtime_quiz.sql`.
+The reported symptoms have separate causes:
 
-## Exact execution order
+- The AI chat route requires `OPENAI_API_KEY` and a valid `AI_PROVIDER`,
+  `OPENAI_BASE_URL`, and `OPENAI_MODEL` on the Vercel server. Those are not
+  inherited when creating a new Vercel project.
+- The conversation list queries `public.ai_conversations`.
+- The saved-image list queries `public.generated_assets` and creates signed
+  URLs from the private `generated-images` bucket.
+- Image generation also requires `public.ai_usage_logs`, Storage, and an
+  `OPENAI_IMAGE_MODEL` supported by the provider. A text model is not assumed
+  to support image generation.
+- `PGRST205` means PostgREST cannot resolve a requested relation in its
+  exposed schema/cache. The repository alone cannot prove which live relation
+  is missing or whether the cache is stale.
 
-The repository's timestamp order is below; it is not an instruction to apply
-every file for this profile incident. This task explicitly excludes changes to
-existing AI tables. Do not apply `00000` or `0100` as part of this repair:
-`00000` creates/sets policies on AI tables, while `0100` changes AI table
-policies, grants, indexes, Storage rules, and a function. The quiz migration is
-unrelated. If any excluded migration is required but pending in Production,
-stop and handle it under separate authorization. Never use `supabase db push`
-for this scoped repair.
+## Application data model found in code
 
-1. [`20260601000000_realtime_quiz.sql`](../migrations/20260601000000_realtime_quiz.sql) — quiz tables, RLS, and validation triggers; independent of the other files.
-2. [`20261115000000_ai_workspace.sql`](../migrations/20261115000000_ai_workspace.sql) — AI workspace tables, policies, grants, and usage function; do not apply for this task.
-3. [`20261115010000_ai_usage_storage_repair.sql`](../migrations/20261115010000_ai_usage_storage_repair.sql) — changes AI table policies/grants/indexes and Storage rules; do not apply for this task.
-4. [`20261115020000_platform_workspace.sql`](../migrations/20261115020000_platform_workspace.sql) — platform tables, profile bootstrap, policies, and Storage rules; requires existing `public.ai_usage_logs` and Storage, but does not alter an AI table.
-5. [`20261115030000_profiles_repair.sql`](../migrations/20261115030000_profiles_repair.sql) — profile/data repair; depends on the platform schema from 0200 and checks (but does not alter) `ai_usage_logs`.
-6. [`20261115040000_ensure_own_profile_rpc.sql`](../migrations/20261115040000_ensure_own_profile_rpc.sql) — profile constraints and `ensure_own_profile()`; depends on profiles.
-7. [`20261115050000_owner_admin_assignment.sql`](../migrations/20261115050000_owner_admin_assignment.sql) — forward replacement of the profile sync and own-profile functions plus the database-owner-only initial super-admin assignment RPC.
-8. [`20261115060000_notification_preferences.sql`](../migrations/20261115060000_notification_preferences.sql) — requires profiles, notifications, and support tables/columns; applies saved notification preferences and restricts notification creation to administrators or the server-only service role.
+| App feature | Actual persistence | Required objects |
+|---|---|---|
+| User profile and settings | Supabase Auth + `public.profiles` | `profiles`, `auth.users`, `user-avatars` |
+| AI conversations | `public.ai_conversations`, `public.ai_messages` | Both tables |
+| AI usage/rate limit | `public.ai_usage_logs`, `start_ai_usage()` | Table and RPC |
+| Generated image history | `public.generated_assets` + Storage object path | Table and `generated-images` bucket |
+| Projects / workspace / planner / tasks / presentations | `public.user_documents`; document type/content are stored in JSONB | `user_documents`; there are no separate `projects`, `workspace`, `tasks`, `presentations`, or `planner` tables in application queries |
+| Support | `public.support_conversations`, `public.support_messages` | Both tables and support RPCs |
+| Notifications | `public.notifications` | Table and notification RPCs |
+| Admin dashboard/settings | `public.profiles`, `public.activity_logs`, `public.platform_settings`, plus AI/document tables | Tables and analytics/admin RPCs |
+| Live quiz | `public.quiz_sessions`, `public.quiz_participants`, `public.quiz_answers` | Three quiz tables and Supabase Realtime Broadcast |
 
-Do not infer that a file is unapplied from a missing `schema_migrations`
-relation. Establish the migration history through the actual deployment process
-and compare it with the live schema before running anything. If a migration is
-already represented by live objects but no reliable history exists, do not
-replay it blindly.
+Quiz Realtime uses Broadcast channels in application code, not
+`postgres_changes`; the quiz migration does not add its tables to a Realtime
+publication. The quiz routes use a server-only service-role client, while
+direct `anon`/`authenticated` table grants are revoked.
 
-For the reported `PGRST205`:
+## Migration order for a new Supabase project
 
-- If `public.profiles` is absent and the relevant migration versions are
-  genuinely pending, the existing `0200`/`0300` sequence is the intended
-  create-and-repair path. Do not separately replay only `0300`: it requires
-  `0200`'s platform objects and explicitly fails if `profiles` is absent.
-- If the migration history says `0200`/`0300` succeeded but `public.profiles`
-  is absent, treat this as schema drift (for example, an out-of-band drop).
-  Stop before applying older files or marking versions applied. Prepare a
-  reviewed, forward-only repair based on the actual schema/history and backup.
-  This repository review cannot establish that condition, so it does not add
-  a duplicate repair migration.
-- If PostgreSQL reports the relation and required columns but the API still
-  returns `PGRST205`, inspect the project's exposed schemas and PostgREST
-  schema-cache state. The SQL checks below cannot read PostgREST's in-memory
-  cache. The existing migrations issue `NOTIFY pgrst, 'reload schema'`; that
-  notification is not part of the read-only diagnostics.
+First run the read-only preflight and confirm the project is the intended
+project. If this is a genuinely empty application schema, apply each migration
+once, in this exact timestamp order, from Supabase SQL Editor:
 
-## Preconditions and backup
+1. [`20260601000000_realtime_quiz.sql`](../migrations/20260601000000_realtime_quiz.sql)
+2. [`20261115000000_ai_workspace.sql`](../migrations/20261115000000_ai_workspace.sql)
+3. [`20261115010000_ai_usage_storage_repair.sql`](../migrations/20261115010000_ai_usage_storage_repair.sql)
+4. [`20261115020000_platform_workspace.sql`](../migrations/20261115020000_platform_workspace.sql)
+5. [`20261115030000_profiles_repair.sql`](../migrations/20261115030000_profiles_repair.sql)
+6. [`20261115040000_ensure_own_profile_rpc.sql`](../migrations/20261115040000_ensure_own_profile_rpc.sql)
+7. [`20261115050000_owner_admin_assignment.sql`](../migrations/20261115050000_owner_admin_assignment.sql)
+8. [`20261115060000_notification_preferences.sql`](../migrations/20261115060000_notification_preferences.sql)
+9. [`20261115070000_production_runtime_repair.sql`](../migrations/20261115070000_production_runtime_repair.sql)
+10. [`20261116000000_profiles_mutation_guard.sql`](../migrations/20261116000000_profiles_mutation_guard.sql)
 
-1. Confirm the Supabase project/ref and environment in the Dashboard before
-   opening SQL Editor.
-2. Take a current, restorable database backup/snapshot using the project’s
-   normal Supabase backup process. Confirm restore access before proceeding.
-3. Export or otherwise preserve schema and data for the existing AI tables:
-   `ai_conversations`, `ai_messages`, `ai_usage_logs`, and `generated_assets`.
-   Preserve existing `profiles` data too if that table is present.
-4. Run [`production_preflight.sql`](./production_preflight.sql) and save its
-   results outside the SQL Editor. Compare actual AI columns, types, keys,
-   constraints, indexes, RLS policies, grants, Storage state, migration history,
-   and `auth.users` triggers with the migration assumptions.
-5. Resolve incompatible table definitions, missing required columns/keys,
-   unexpected policies/grants, or unreviewed triggers before applying a file.
-   Do not drop an existing policy just because its name differs; permissive RLS
-   policies combine with OR semantics. A migration replacing one named policy
-   does not remove a differently named permissive policy.
-6. Confirm `storage.objects`, `storage.buckets`, and RLS on Storage are present
-   before running the AI/Platform migrations that depend on them.
+### Reported existing-project state
 
-## Local migration review: facts and limits
+The operator reports that `20261115000000` and `20261115010000` have already
+been applied and that the AI tables and `profiles` exist. This was not verified
+against the live project. Do not rerun those files based only on their presence
+in the repository. Confirm their migration-history entries and inspect the
+actual schema with the preflight first. The application state of
+`20260601000000_realtime_quiz.sql` is unknown; inspect its history and quiz
+tables before deciding whether it is still needed. If the reported migrations
+are confirmed and `20260601000000` is either confirmed applied or safely
+resolved, apply only the unapplied `0200`–`0700` files, in order, and stop if
+any migration fails or the schema differs from its preconditions. Apply
+`20261116000000_profiles_mutation_guard.sql` after `0700`. If earlier
+migrations are already recorded as applied, do not replay them; apply only
+unapplied versions, with the forward repair last.
 
-- The reviewed `20261115050000` replaces the named
-  `sync_profile_after_auth_user_change` trigger and its function, and replaces
-  `ensure_own_profile()`. New profiles default to `teacher`; updates read and
-  preserve the existing profile role. It does not backfill, demote, or update
-  existing profile rows.
-- The new profile bootstrap functions do not promote a user based on email.
-  `assign_initial_super_admin(uuid)` is a separate invoker function whose
-  execution is revoked from app roles. It requires a confirmed auth user and
-  refuses assignment if a super-admin already exists.
-- 0500 replaces only the named trigger. Preflight must find and review any
-  additional/nonstandard triggers on `auth.users` that could still implement
-  older role logic.
-- Existing `super_admin` rows are intentionally preserved. If an earlier
-  migration already elevated a profile, 0500 does not decide whether that
-  assignment was legitimate and does not demote it.
-- `20261115060000` only replaces notification RPC functions and their grants;
-  it does not rewrite existing notifications. It makes notifications respect
-  recipients' saved preferences. The generic notification RPC accepts
-  service-role calls from server routes and admin calls, but rejects ordinary
-  authenticated users. Verify the server-only service-role variable is
-  configured before relying on notifications created by AI/document routes.
-- The AI `CREATE TABLE IF NOT EXISTS` statements do not reconcile the schema
-  of an already-existing table. The repair migration also assumes referenced
-  columns exist.
-- Under this task's scope, existing AI tables are not to be created, altered,
-  or repaired. `0200` and `0300` require `public.ai_usage_logs` to exist but
-  only inspect/read it; if that prerequisite is absent or incompatible, stop.
-- The platform migration contains backfills and policy/trigger/constraint
-  replacement. The reviewed SQL has no table drops, `TRUNCATE`, or row
-  `DELETE`; it can still update existing profile fields during repair/backfill.
-- Existing profile roles are retained by the `0200`/`0300` backfill on
-  `ON CONFLICT (id)`; the `0500` Auth trigger also reads and preserves the
-  current role. Missing profiles are created as `teacher`. Existing non-empty
-  names and non-null preferences/avatar/locale/theme are retained; the repair
-  can fill null/defaultable fields and updates timestamps. Unknown/null roles,
-  mismatched legacy `user_id` values, duplicate IDs, and profiles without
-  matching Auth users cause the repair to stop rather than silently remap them.
-- `platform_settings` is granted to `authenticated` at the SQL privilege
-  layer, but row visibility must still be restricted by RLS. The final intended
-  SELECT policy is `platform_settings_admin_select`, using
-  `is_platform_admin()` (admin or super_admin). `0200` first creates a
-  permissive authenticated `USING (true)` policy and later drops it and creates
-  the admin policy; `0300` repeats that correction transactionally. Review the
-  final complete policy inventory: any other permissive SELECT policy can
-  broaden access through OR-combination. If an unwrapped `0200` run stops
-  before its correction, do not leave the intermediate policy in place.
-- The Storage restrictive guards are scoped to only `generated-images` and
-  `user-avatars`; for every other bucket their `bucket_id <> ...` branch is
-  true, so those guards do not narrow other buckets. They are restrictive,
-  not grants, and combine with permissive policies as additional AND checks.
-  The avatar rules require the first object-path folder to equal the caller's
-  Auth UUID; existing files outside that layout remain stored but may become
-  inaccessible through these policies.
-- The `user-avatars` bucket upsert does not delete or rewrite Storage objects,
-  but it forcibly changes existing bucket configuration to private, 5 MiB,
-  and PNG/JPEG/WebP. Existing public-URL consumers may break, and future
-  uploads outside the new size/MIME limits may fail. Snapshot its current
-  configuration and verify clients and object paths before applying.
-- 0300 and 0500 are transaction-wrapped. The quiz migration, 0000, 0100, 0200,
-  and 0400 contain no file-level `BEGIN`/`COMMIT`, so an error may leave earlier
-  statements applied unless the selected migration runner wraps the file.
-  Confirm the actual runner semantics; do not assume the SQL file is atomic.
-  `0200` is particularly sensitive because it installs grants/policies before
-  its final settings-policy correction and schema-cache notification.
+For the currently reported database, `00000` and `0100` are already applied.
+The quiz tables are reported missing, so apply `20260601000000` once after
+checking that all three are absent. The `0800` mutation-guard file was also
+applied earlier, before `0200`–`0700`; rerun it after `0700`. Its final pass
+reasserts and validates the trigger body and effective profile UPDATE ACLs.
+There is no migration-history relation, so use the operator-confirmed schema
+facts and read-only catalog checks rather than filenames as proof of execution.
 
-## Manual application
+Run one file at a time, wait for a successful result, and save the result/version
+record. Stop at the first error. Inspect actual catalog state before any retry.
+Do not mark a migration version applied manually based only on the file being
+present. The quiz migration and profile repair/RPC migrations use transactions;
+other historical migrations may still leave earlier statements applied if a
+failure occurs.
 
-1. Run the preflight SQL manually in Supabase SQL Editor. It is read-only.
-2. Decide which migrations are actually needed based on reliable migration
-   records and schema inspection. Do not apply a duplicate migration solely
-   because the local file exists.
-3. Apply each needed migration as a separate SQL Editor run, using the exact
-   local file contents linked above. Never combine all files into one pasted
-   batch. Record the version and outcome after each run.
-4. If any statement errors, stop. Do not blindly rerun the file: first inspect
-   which objects/statements persisted, then choose a reviewed recovery path.
-5. After 0500 is installed and the intended account has been verified, a
-   database owner may separately assign the initial super-admin using the RPC
-   below. This changes a profile role, is not part of the PGRST205 repair, and
-   must not be run as a diagnostic or as part of this migration fix:
+Executing SQL text in SQL Editor does **not** create the Supabase CLI migration
+history record. Do not later run `supabase db push` against this manually
+migrated database until its history has been deliberately reconciled. This
+guide does not run or link to a project.
 
-   ```sql
-   select public.assign_initial_super_admin('<confirmed-auth-user-uuid>'::uuid);
-   ```
+The `CREATE TABLE IF NOT EXISTS` statements do not compare or repair columns
+on an existing table. If the preflight reports an existing relation with
+missing/mismatched columns, stop and prepare a reviewed, data-preserving
+forward migration instead of assuming rerunning the create statement will
+repair it.
 
-   Do not run this as an application user. Do not substitute an email for the
-   UUID. The function refuses to run if a `super_admin` already exists.
-6. Run [`post_migration_verify.sql`](./post_migration_verify.sql), save the
-   actual results, and review all policies/triggers/function definitions rather
-   than treating a successful migration run as proof of security.
+Do not run
+[`supabase/production-recovery/02_profiles_recovery.sql`](../production-recovery/02_profiles_recovery.sql)
+as part of the normal new-project sequence. It is a separate profile-only
+recovery script, not a replacement for the complete migration chain. Do not
+combine it with the migrations or replay it on a database with an unknown
+schema/history.
 
-The `PGRST205 focus` query in both SQL files checks PostgreSQL's relation and
-required profile columns only. After the migration, independently verify the
-application/API profile request; a catalog query cannot prove that PostgREST
-has reloaded its cache or exposes `public`.
+### Redundant-looking migrations
 
-## Safe versus state-changing SQL
+- `20261115010000_ai_usage_storage_repair.sql` repeats selected AI grants,
+  policies, indexes, the generated-images bucket upsert, and usage RPC from
+  `00000`; it is a deliberate repair/hardening step. Keep it in the historical
+  sequence rather than deleting or skipping it.
+- `20261115030000_profiles_repair.sql` repairs/checks profiles and replaces
+  profile, platform-settings, and Storage rules created in `0200`.
+- `20261115040000`, `0500`, and `0600` successively replace/harden profile and
+  notification functions. They are ordered updates, not safe candidates for
+  removal from an existing migration history.
+- `20261116000000_profiles_mutation_guard.sql` is a forward-only repair. It
+  reasserts the immutable profile `id` guard, permits `role` changes only for
+  `service_role` or a `postgres` session, updates `updated_at` only when
+  `full_name`, `avatar_path`, `role`, `locale`, `theme`,
+  `notification_preferences`, `created_at`, or `last_activity_at` changes,
+  limits authenticated column UPDATE rights to profile settings, and validates
+  service_role/postgres UPDATE access.
+  It does not alter existing rows, triggers, or RLS policies.
+- `20260601000000_realtime_quiz.sql` is independent of the platform tables but
+  its tables are used by application routes, so it is included in a complete
+  setup.
+- The separate `production-recovery/01_preflight.sql` and
+  `02_profiles_recovery.sql` are not migrations and are not part of this
+  sequence.
 
-- **Read-only and safe for diagnosis:** the statements in
-  [`production_preflight.sql`](./production_preflight.sql) and
-  [`post_migration_verify.sql`](./post_migration_verify.sql) are `SELECT`
-  queries against catalogs and existing data. The post-migration script
-  assumes the migration completed; if its initial relation check says
-  `profiles` is absent, stop rather than running the later profile queries.
-- **State-changing; not diagnostics:** all migration files contain DDL and/or
-  data changes. In particular, profile backfills, constraints, grants, RLS
-  policies, Auth triggers, and Storage bucket upserts change live database
-  behavior. The `assign_initial_super_admin` RPC call above changes a role.
-  Review and back up first; do not execute any of these as part of a read-only
-  check.
-- **Do not use as a repair shortcut:** `DROP TABLE`, `DELETE`, `TRUNCATE`,
-  broad role updates/demotions, manually marking migration versions applied,
-  or blindly replaying old migrations can destroy or misrepresent state. None
-  is needed to diagnose `PGRST205`.
-- `NOTIFY pgrst, 'reload schema'` requests a schema-cache reload; it does not
-  modify application rows or schema, but it is still an executed database
-  command and is not included in either read-only diagnostics file.
+## Schema, RLS, and Storage findings
 
-## Production risks and recovery
+- AI migrations define the exact `ai_conversations`, `ai_messages`,
+  `ai_usage_logs`, and `generated_assets` columns used by routes. They create
+  owner-scoped RLS policies and indexes; `ai_messages` policies also check
+  ownership of the parent conversation for reads/inserts.
+- The platform migration defines profiles, user documents, support,
+  notifications, activity logs, and settings. Profile writes are column
+  restricted; the profile/Auth trigger and `ensure_own_profile()` create
+  ordinary `teacher` profiles and do not trust user metadata for role.
+- `platform_settings` must be admin-only for reads. The migration sequence
+  replaces its temporary broad `USING (true)` policy, and the new `0700`
+  migration repeats that named correction. Before doing so, `0700` aborts if
+  it finds another unexpected permissive SELECT/ALL policy; it does not delete
+  unknown policies.
+- The notification RPC in `0600` checks for the `service_role` in its first
+  authorization guard but then continues to the authenticated-user recipient
+  check. With the server-only service key, `auth.uid()` is normally null, so
+  server-created notifications can be rejected. `0700` fixes this by keeping
+  the recipient restriction for authenticated callers while allowing trusted
+  service-role calls to pass it. The TypeScript helper first verifies the
+  authenticated user's identity before using the server-only client.
+- `assign_initial_super_admin(uuid)` from `0500` has no app-role EXECUTE grant
+  and is not called by application code. After the new Auth user is verified
+  and email-confirmed, a database owner may assign the initial owner once using
+  that confirmed user's UUID:
 
-- **Unknown migration history:** current applied versions cannot be established
-  from local files. A missing history table is not proof that no migrations ran.
-- **Existing AI tables:** `IF NOT EXISTS` can leave a structurally incompatible
-  table untouched; subsequent statements may fail or policies may target an
-  unexpected schema.
-- **Unexpected RLS policies/grants:** migration files replace policies by
-  specific names. Other permissive policies or direct grants can broaden access.
-- **`platform_settings` exposure:** do not accept a final permissive policy
-  granting authenticated users `USING (true)`; only platform admins should
-  read rows. The expected `USING` expression calls `is_platform_admin()`.
-- **Avatar impact:** changing the bucket's public flag, MIME allowlist, size
-  limit, or path-based policies can change access to existing objects without
-  deleting them. Keep a preflight record of bucket metadata and test
-  authenticated signed-URL reads and uploads with a non-production account.
-- **Legacy auth triggers/functions:** 0500 replaces the trigger with the
-  expected name, not unknown triggers installed under other names. Verify every
-  `auth.users` trigger and its function body.
-- **Partial application:** several files are not transactional as a whole.
-  Stop on first error and inspect catalog state before retrying.
-- **Profile changes:** repairs/backfills can update null/blank profile fields
-  and timestamps. Keep the backup and compare before/after snapshots; do not
-  use a broad rollback that demotes roles or deletes data.
+  ```sql
+  select public.assign_initial_super_admin('<confirmed-auth-user-uuid>'::uuid);
+  ```
 
-There is no universally safe automatic rollback for these migrations. For a
-failed transactional migration, confirm PostgreSQL rolled back the transaction.
-For a partially applied non-transactional migration, preserve the current
-database, inspect its objects and data, and use a reviewed forward corrective
-migration or restore the verified backup. Do not restore the old
-email-promotion function as a rollback. Do not drop tables, delete profiles, or
-bulk-demote roles as generic recovery.
+  This is state-changing SQL, not a migration or diagnostic. Do not run it if a
+  `super_admin` already exists; the function rejects that case.
+- `generated-images` is private, with a 10 MiB limit and PNG/JPEG/WEBP
+  allowlist. `user-avatars` is private, with a 5 MiB limit and the same MIME
+  allowlist. Policies scope object paths to the user's UUID folder. The
+  existing migrations use `ON CONFLICT DO UPDATE` on bucket metadata: that
+  does not delete stored objects, but it does overwrite a pre-existing
+  bucket's visibility/limits/MIME configuration. Inspect and record existing
+  bucket settings before applying migrations to a non-empty project.
+- Restrictive Storage guards apply only to `generated-images` and
+  `user-avatars`; they do not narrow other bucket IDs. The actual complete
+  policy inventory still must be reviewed because permissive policies combine
+  with OR semantics.
+- Foreign keys and indexes are defined in the migrations. `0300` validates
+  the profile-to-Auth foreign key, checks existing role values, and validates
+  the rebuilt role constraint. AI and quiz ownership references use
+  `auth.users`; child records cascade from their owning parent as defined in
+  the files.
 
-## Verification
+## Vercel environment
 
-`post_migration_verify.sql` is read-only. Confirm that:
+Set these in the **Production** environment of the new Vercel project, then
+redeploy:
 
-- all required relations, columns, constraints, and indexes exist and have
-  expected types/definitions;
-- RLS is enabled where required and all existing policies have been reviewed;
-- `profiles` roles are limited to `teacher`, `admin`, and `super_admin`, and
-  profile IDs correspond to Auth users;
-- profile bootstrap function definitions do not contain email-based role
-  promotion, and the auth trigger inventory has no unexpected legacy trigger;
-- `authenticated` can execute `ensure_own_profile`, but app roles cannot execute
-  `assign_initial_super_admin`;
-- users cannot directly update protected role/activity timestamp columns;
-- Storage policies and bucket configuration match the intended private access.
+| Variable | Value / requirement |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | New Supabase project's URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | New project's browser-safe publishable key; `NEXT_PUBLIC_SUPABASE_ANON_KEY` is a legacy fallback accepted by the code |
+| `SUPABASE_SERVICE_ROLE_KEY` | New project's server-only service-role secret; required by admin routes, quiz routes, account cleanup, and server-generated notifications |
+| `AI_PROVIDER` | `openai` |
+| `OPENAI_BASE_URL` | `https://lareper.store/v1` |
+| `OPENAI_MODEL` | `deepseek-v4.1-flash` |
+| `OPENAI_API_KEY` | Valid Lareper secret; server-only, never `NEXT_PUBLIC_` |
+| `OPENAI_IMAGE_MODEL` | Optional; set only to a model the provider confirms supports its image endpoint |
 
-The verification queries report observed state; they cannot prove that rows
-were unchanged without a saved pre-migration snapshot. Do not claim Production
-is secure until an authorized operator has applied the reviewed migrations and
-verified the actual results.
+The server code validates the OpenAI-compatible host and `/v1` path, sends
+`POST /v1/chat/completions`, and checks `GET /v1/models` when an authenticated
+teacher uses the connection-check button. A successful configuration check
+does not prove an image model is available. The Lareper credential was not
+tested in this audit. If a key has been shared in chat/logs, rotate it before
+putting a replacement into Vercel.
+
+## Verification SQL
+
+- [`production_preflight.sql`](./production_preflight.sql) is read-only. It
+  lists expected relations, required columns, actual types, constraints,
+  indexes, RLS/policies, grants, Auth/profile triggers, functions, migration
+  history, and Storage availability. It does not repair anything.
+- [`post_migration_verify.sql`](./post_migration_verify.sql) is read-only and
+  is for after all required migrations. It checks the required objects,
+  policies, grants, profiles, functions, and bucket metadata.
+- A catalog query cannot verify Vercel environment values, a PostgREST
+  in-memory schema cache, external model access, or that a user flow works.
+  After SQL, redeploy Vercel and test profile load, chat history, saved-image
+  history, and a user-owned Storage object with a non-production account.
+
+The migrations and new `0700` file are state-changing SQL; preflight and
+post-migration verification are SELECT-only. None of these files has been
+executed here. The project is not declared production-ready until the operator
+has applied the correct migration versions and verified actual Supabase and
+Vercel state.

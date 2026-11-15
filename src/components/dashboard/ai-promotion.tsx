@@ -1,5 +1,6 @@
 import { Sparkles, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 
 export default function AiPromotion() {
   return (
@@ -32,7 +33,7 @@ export default function AiPromotion() {
             </p>
 
             {/* Button */}
-            <Link href="/ai-chat" className="group mt-7 flex items-center gap-3 rounded-lg bg-[#244B36] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928]">
+            <Link href="/ai-chat" className="group mt-7 inline-flex items-center gap-3 rounded-lg bg-[#244B36] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928]">
               <Sparkles size={17} />
 
               AI көмекшіні ашу
@@ -43,6 +44,17 @@ export default function AiPromotion() {
               />
             </Link>
 
+          </div>
+
+          {/* AI Teacher Visual */}
+          <div className="relative hidden h-44 w-60 shrink-0 overflow-hidden rounded-2xl border border-white/80 shadow-[0_12px_36px_rgba(36,75,54,0.12)] md:block lg:h-48 lg:w-72">
+            <Image
+              src="/images/ai-generated/ai-teacher.webp"
+              alt="AI көмекшімен жұмыс істейтін мұғалім"
+              fill
+              sizes="(max-width: 1024px) 240px, 288px"
+              className="object-cover"
+            />
           </div>
 
         </div>

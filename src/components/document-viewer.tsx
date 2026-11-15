@@ -107,7 +107,7 @@ export default function DocumentViewer({ document }: { document: LessonDocument 
           </header>
           <table className="document-meta">
             <tbody>
-              <tr><th>Пән</th><td>{document.subject}</td><th>Сынып</th><td>{document.grade}</td></tr>
+              <tr><th>Пән</th><td>{document.subject}</td><th>{document.educationType && document.educationType !== "school" ? "Курс" : "Сынып"}</th><td>{document.grade}{document.educationType && document.educationType !== "school" ? "-курс" : "-сынып"}</td></tr>
               <tr><th>Бөлім / формат</th><td>{document.documentType === "ҚМЖ" ? document.section : document.format}</td><th>Күні</th><td>{document.date}</td></tr>
               <tr><th>Педагог</th><td>{document.teacher}</td><th>Оқушы саны</th><td>{document.studentCount}</td></tr>
               <tr><th>Сабақ тақырыбы</th><td colSpan={3}>{document.documentType === "ҚМЖ" ? document.title.replace("Қысқа мерзімді жоспар: ", "") : document.topic}</td></tr>
@@ -133,8 +133,8 @@ export default function DocumentViewer({ document }: { document: LessonDocument 
       </section>
 
       {previewOpen && (
-        <div className="fixed inset-0 z-[90] overflow-y-auto bg-slate-950/60 p-3 sm:p-8" role="dialog" aria-modal="true" aria-label="DOCX құжатын алдын ала қарау">
-          <div className="mx-auto max-w-[1050px] rounded-xl bg-white shadow-2xl">
+        <div className="app-overlay fixed inset-0 z-[90] overflow-y-auto p-3 sm:p-8" role="dialog" aria-modal="true" aria-label="DOCX құжатын алдын ала қарау">
+          <div className="app-modal-panel mx-auto max-w-[1050px] overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white p-4">
               <div><h2 className="font-bold text-slate-900">Word құжатының алдын ала қарауы</h2><p className="text-xs text-slate-500">A4 · {document.title}</p></div>
               <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Алдын ала қарауды жабу" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={20} /></button>

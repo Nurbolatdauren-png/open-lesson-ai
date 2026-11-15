@@ -31,7 +31,7 @@ const metadataRows = (document: LessonDocument) => {
     ["Бөлім", document.documentType === "ҚМЖ" ? document.section : document.format],
     ["Күні", document.date],
     ["Педагогтің аты-жөні", document.teacher],
-    ["Сынып", document.grade],
+    [document.educationType && document.educationType !== "school" ? "Курс" : "Сынып", `${document.grade}${document.educationType && document.educationType !== "school" ? "-курс" : "-сынып"}`],
     ["Қатысқан оқушылар", String(document.studentCount)],
     ["Қатыспаған оқушылар", "____"],
     ["Сабақтың тақырыбы", document.documentType === "ҚМЖ" ? document.title.replace("Қысқа мерзімді жоспар: ", "") : document.topic],

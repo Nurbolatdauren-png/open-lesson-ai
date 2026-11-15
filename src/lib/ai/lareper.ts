@@ -7,20 +7,53 @@ export type AiMessage = {
   content: string;
 };
 
+export type LareperCompletionResult = {
+  content: string;
+  model: string;
+  finishReason: string | null;
+  httpStatus: number;
+  contentLength: number;
+};
+
 const providerSchema = z.enum(["openai", "anthropic"]);
-const defaultOpenAiBaseUrl = "https://api.lareper.store/v1";
-const defaultOpenAiModel = "deepseek-v4-pro";
+const defaultOpenAiBaseUrl = "https://lareper.store/v1";
+const defaultOpenAiModel = "deepseek-v4.1-flash";
 const requestTimeoutMs = 120_000;
 const maxGeneratedImageBase64Length = Math.ceil((10 * 1024 * 1024) / 3) * 4;
 
 export class LareperError extends Error {
+  readonly status: number;
+  readonly generationId?: string;
+  readonly detail?: string;
+
   constructor(
-    readonly status: number,
-    readonly generationId?: string,
-    readonly detail?: string,
+    status: number,
+    generationId?: string,
+    detail?: string,
   ) {
     super(`Lareper request failed with HTTP ${status}.`);
     this.name = "LareperError";
+    this.status = status;
+    this.generationId = generationId;
+    this.detail = detail;
+  }
+}
+
+export class LareperCompletionError extends Error {
+  readonly httpStatus: number;
+  readonly model: string;
+  readonly validationErrors: string[];
+
+  constructor(
+    httpStatus: number,
+    model: string,
+    validationErrors: string[],
+  ) {
+    super("Lareper returned an invalid completion response.");
+    this.name = "LareperCompletionError";
+    this.httpStatus = httpStatus;
+    this.model = model;
+    this.validationErrors = validationErrors;
   }
 }
 
@@ -49,12 +82,13 @@ function getBaseUrl(selectedProvider: AiProvider) {
   } catch {
     throw new LareperConfigurationError("Lareper API base URL жарамсыз.");
   }
-  if (url.protocol !== "https:" || url.hostname !== "api.lareper.store" || url.username || url.password || url.search || url.hash) {
-    throw new LareperConfigurationError("Lareper API үшін ресми https://api.lareper.store мекенжайын пайдаланыңыз.");
+  const expectedHost = selectedProvider === "openai" ? "lareper.store" : "api.lareper.store";
+  if (url.protocol !== "https:" || url.hostname !== expectedHost || url.port || url.username || url.password || url.search || url.hash) {
+    throw new LareperConfigurationError(`Lareper API үшін ресми https://${expectedHost} мекенжайын пайдаланыңыз.`);
   }
   const path = url.pathname.replace(/\/+$/, "");
   if (selectedProvider === "openai" && path !== "/v1") {
-    throw new LareperConfigurationError("OpenAI-compatible Lareper API үшін OPENAI_BASE_URL=https://api.lareper.store/v1 орнатыңыз.");
+    throw new LareperConfigurationError("OpenAI-compatible Lareper API үшін OPENAI_BASE_URL=https://lareper.store/v1 орнатыңыз.");
   }
   return url.toString().replace(/\/+$/, "");
 }
@@ -237,10 +271,10 @@ function openAiMessages(messages: AiMessage[]) {
   return messages.map(({ role, content }) => ({ role, content }));
 }
 
-export async function createLareperCompletion(
+export async function createLareperCompletionWithMetadata(
   messages: AiMessage[],
   options: { json?: boolean; maxTokens?: number; temperature?: number } = {},
-) {
+): Promise<LareperCompletionResult> {
   const selectedProvider = provider();
   const model = getModel(selectedProvider);
   const signal = AbortSignal.timeout(requestTimeoutMs);
@@ -264,21 +298,37 @@ export async function createLareperCompletion(
   try {
     value = await response.json();
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error("Lareper API жарамсыз JSON жауабын қайтарды.");
+    if (error instanceof SyntaxError) {
+      throw new LareperCompletionError(response.status, model, ["$: provider response is not valid JSON"]);
+    }
     throw error;
   }
   if (selectedProvider === "anthropic") {
     const parsed = z.object({
       content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+      stop_reason: z.string().nullable().optional(),
     }).safeParse(value);
-    if (!parsed.success) throw new Error("Lareper Anthropic жауабы жарамсыз пішімде қайтарылды.");
-    return parsed.data.content
+    if (!parsed.success) {
+      throw new LareperCompletionError(response.status, model, parsed.error.issues.slice(0, 12).map((issue) => {
+        const path = issue.path.length ? issue.path.map(String).join(".") : "$";
+        return `${path}: ${issue.code}`;
+      }));
+    }
+    const content = parsed.data.content
       .filter((part) => part.type === "text" && typeof part.text === "string")
       .map((part) => part.text)
       .join("");
+    return {
+      content,
+      model,
+      finishReason: parsed.data.stop_reason || null,
+      httpStatus: response.status,
+      contentLength: content.length,
+    };
   }
   const parsed = z.object({
     choices: z.array(z.object({
+      finish_reason: z.string().nullable().optional(),
       message: z.object({
         content: z.union([
           z.string(),
@@ -287,16 +337,37 @@ export async function createLareperCompletion(
       }).optional(),
     })),
   }).safeParse(value);
-  if (!parsed.success) throw new Error("Lareper OpenAI-compatible жауабы жарамсыз пішімде қайтарылды.");
-  const content = parsed.data.choices[0]?.message?.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
+  if (!parsed.success) {
+    throw new LareperCompletionError(response.status, model, parsed.error.issues.slice(0, 12).map((issue) => {
+      const path = issue.path.length ? issue.path.map(String).join(".") : "$";
+      return `${path}: ${issue.code}`;
+    }));
+  }
+  const choice = parsed.data.choices[0];
+  const responseContent = choice?.message?.content;
+  const content = typeof responseContent === "string"
+    ? responseContent
+    : Array.isArray(responseContent)
+      ? responseContent
       .filter((part) => part.type === "text" && typeof part.text === "string")
       .map((part) => part.text)
-      .join("");
-  }
-  return "";
+      .join("")
+      : "";
+  return {
+    content,
+    model,
+    finishReason: choice?.finish_reason || null,
+    httpStatus: response.status,
+    contentLength: content.length,
+  };
+}
+
+export async function createLareperCompletion(
+  messages: AiMessage[],
+  options: { json?: boolean; maxTokens?: number; temperature?: number } = {},
+) {
+  const result = await createLareperCompletionWithMetadata(messages, options);
+  return result.content;
 }
 
 export async function createLareperStream(messages: AiMessage[], signal: AbortSignal) {

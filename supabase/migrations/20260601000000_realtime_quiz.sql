@@ -1,3 +1,5 @@
+begin;
+
 create table if not exists public.quiz_sessions (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references auth.users(id) on delete cascade,
@@ -136,3 +138,5 @@ drop trigger if exists quiz_answers_validate_insert on public.quiz_answers;
 create trigger quiz_answers_validate_insert
 before insert on public.quiz_answers
 for each row execute function public.validate_quiz_answer_insert();
+
+commit;

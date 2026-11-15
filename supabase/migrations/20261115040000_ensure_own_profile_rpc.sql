@@ -1,3 +1,5 @@
+begin;
+
 do $$
 declare
   id_column_type text;
@@ -38,7 +40,6 @@ begin
   end if;
 
   if user_id_column_type is not null then
-    update public.profiles set id = user_id where id is null;
     if exists (
       select 1 from public.profiles
       where user_id is not null and id is distinct from user_id
@@ -48,7 +49,7 @@ begin
   end if;
 
   if exists (select 1 from public.profiles where id is null) then
-    raise exception 'Cannot add ensure_own_profile: profiles still contains rows with NULL id after legacy backfill.';
+    raise exception 'Cannot add ensure_own_profile: profiles contains NULL id values. Resolve them without changing existing profile IDs.';
   end if;
   if exists (
     select id
@@ -204,3 +205,4 @@ REVOKE ALL ON FUNCTION public.ensure_own_profile() FROM PUBLIC, anon, authentica
 grant execute on function public.ensure_own_profile() to authenticated;
 
 notify pgrst, 'reload schema';
+commit;

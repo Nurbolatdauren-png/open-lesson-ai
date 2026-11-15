@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { getAiSystemInstruction } from "@/lib/ai/prompts";
 import {
-  createLareperCompletion,
+  LessonOutputProblem,
+  lessonPlanOutputSchema,
+  validateLessonPlanOutput,
+} from "@/lib/ai/lesson-plan-output";
+import {
+  createLareperCompletionWithMetadata,
   getAiRuntimeStatus,
   lareperErrorMessage,
+  LareperCompletionError,
   LareperError,
+  type AiMessage,
 } from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
@@ -23,39 +30,67 @@ const requestSchema = z.object({
   form: z.record(z.string(), z.string().max(50000)),
 });
 
-const stageSchema = z.object({
-  phase: z.enum(["Сабақтың басы", "Сабақтың ортасы", "Сабақтың соңы"]),
-  title: z.string().trim().min(1).max(180),
-  minutes: z.number().int().min(1).max(120),
-  teacherAction: z.string().trim().min(1).max(2000),
-  studentAction: z.string().trim().min(1).max(2000),
-  assessment: z.string().trim().min(1).max(1200),
-  resources: z.string().max(500),
-});
-
-const outputSchema = z.object({
-  stages: z.array(stageSchema).min(5).max(16),
-});
-
-function assertQuality(stages: z.infer<typeof stageSchema>[], duration: number) {
-  if (stages.reduce((sum, stage) => sum + stage.minutes, 0) !== duration) {
-    throw new ApiError("AI кезеңдерінің минуттары жалпы сабақ ұзақтығына тең емес. Қайта генерациялаңыз.", 502);
-  }
-  const phases = new Set(stages.map((stage) => stage.phase));
-  if (phases.size !== 3) {
-    throw new ApiError("Жоспарда сабақтың басы, ортасы және соңы толық қамтылмады.", 502);
-  }
-  const titles = stages.map((stage) => stage.title.trim().toLocaleLowerCase());
-  if (new Set(titles).size !== titles.length) {
-    throw new ApiError("Жоспарда атауы қайталанған кезең бар. Қайта генерациялаңыз.", 502);
-  }
+function repairPrompt(problem: LessonOutputProblem, finishReason: string | null, locale: "kk" | "ru") {
+  const isRussian = locale === "ru";
+  const instructions = isRussian
+    ? "Исправь предыдущий ответ. Верни только полный JSON-объект со свойством stages и соблюдай исходные требования. Не добавляй Markdown. Ошибки проверки:"
+    : "Алдыңғы жауапты түзет. Бастапқы талаптарды сақтап, stages қасиеті бар толық JSON объектісін ғана қайтар. Markdown қоспа. Тексеру қателері:";
+  const truncated = finishReason === "length"
+    ? isRussian
+      ? "Предыдущий ответ был обрезан; сделай его короче и полностью заверши JSON."
+      : "Алдыңғы жауап токен шегіне жетіп үзілуі мүмкін; жоспарды ықшамдап, JSON-ды толық аяқта."
+    : "";
+  return [instructions, ...problem.validationErrors, truncated].filter(Boolean).join("\n");
 }
 
-function buildPrompt(type: "ҚМЖ" | "Ашық сабақ", form: Record<string, string>, duration: number) {
+function outputFailureMessage(problem: LessonOutputProblem, locale: "kk" | "ru") {
+  if (locale === "ru") {
+    if (problem.kind === "json") return "AI не вернул полный JSON-план после повторной попытки. Сократите исходный материал и попробуйте снова.";
+    if (problem.kind === "quality") return "AI-план не прошёл проверку длительности или этапов. Проверьте форму и повторите генерацию.";
+    return "Структура плана AI не соответствует обязательным полям. Проверьте форму и попробуйте снова.";
+  }
+  if (problem.kind === "json") return "AI екі талпыныстан кейін де толық JSON жоспар қайтармады. Оқу материалын ықшамдап, қайта көріңіз.";
+  if (problem.kind === "quality") return "AI жоспарының ұзақтығы немесе кезеңдері тексеруден өтпеді. Форманы тексеріп, қайта жасаңыз.";
+  return "AI жоспары міндетті өрістерге сай келмеді. Форманы тексеріп, қайта жасап көріңіз.";
+}
+
+function logRejectedOutput(
+  completion: Awaited<ReturnType<typeof createLareperCompletionWithMetadata>>,
+  attempt: number,
+  problem: LessonOutputProblem,
+) {
+  console.warn("[lesson-plan] Lareper output rejected", {
+    attempt,
+    http_status: completion.httpStatus,
+    model: completion.model,
+    finish_reason: completion.finishReason,
+    content_length: completion.contentLength,
+    validation_errors: problem.validationErrors.slice(0, 12),
+  });
+}
+
+function logLareperFailure(error: LareperError | LareperCompletionError, model: string | null) {
+  const isResponseError = error instanceof LareperCompletionError;
+  console.warn("[lesson-plan] Lareper request failed", {
+    http_status: isResponseError ? error.httpStatus : error.status,
+    model: isResponseError ? error.model : model,
+    finish_reason: null,
+    content_length: 0,
+    validation_errors: isResponseError ? error.validationErrors.slice(0, 12) : [],
+  });
+}
+
+function buildPrompt(type: "ҚМЖ" | "Ашық сабақ", form: Record<string, string>, duration: number, locale: "kk" | "ru") {
   const source = form.sourceText?.slice(0, 18000) || "";
   const cleanForm = { ...form, sourceText: undefined };
+  const outputLanguage = locale === "ru" ? "орыс тілінде" : "қазақ тілінде";
+  const audience = form.educationType === "school"
+    ? "мектебіне"
+    : form.educationType === "college" ? "колледжіне" : "университетіне";
   return [
-    `Қазақстан мектебіне арналған ${type} кезеңдерін жаса.`,
+    `Қазақстанның оқу ${audience} арналған ${type} кезеңдерін жаса.`,
+    `Сабақ мазмұнын ${outputLanguage} жаз. phase өрісінің үш мәнін дәл осы қазақша нұсқаларда қалдыр: Сабақтың басы, Сабақтың ортасы, Сабақтың соңы.`,
+    "Әр кезеңді берілген пәнге, сынып/курсқа, тақырыпқа, оқу мақсатына және сабақ мақсатына нақты сәйкестендір. Басқа пәннің не сыныптың мазмұнын қоспа; бос optional өрістерге дерек ойдан қоспа.",
     `Жалпы ұзақтығы дәл ${duration} минут болуы керек. Кезең минуттарының қосындысын өзің тексер.`,
     "Кемінде 5, ең көбі 16 нақты кезең жаса. Әр кезеңге phase, title, minutes, teacherAction, studentAction, assessment, resources міндетті.",
     "Үш phase те болуы керек: Сабақтың басы, Сабақтың ортасы, Сабақтың соңы. Педагог әрекеті мен оқушы әрекеті бір тапсырманы сипаттасын; бағалау өлшемі әрекетке сай болсын.",
@@ -85,21 +120,53 @@ export async function POST(request: Request) {
     const parsedRequest = requestSchema.safeParse(raw);
     if (!parsedRequest.success) throw new ApiError(parsedRequest.error.issues[0]?.message || "Форма деректерін тексеріңіз.", 400);
     const { type, form } = parsedRequest.data;
-    const duration = type === "Ашық сабақ"
-      ? openLessonFormSchema.parse(form).duration
-      : lessonFormSchema.parse(form).duration;
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("locale")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (profileError) throw new ApiError("Профиль тілін оқу мүмкін болмады.", 503);
+    const locale = profile?.locale === "ru" ? "ru" : "kk";
+    const validatedForm = type === "Ашық сабақ"
+      ? openLessonFormSchema.parse(form)
+      : lessonFormSchema.parse(form);
+    const duration = validatedForm.duration;
+    const normalizedForm = { ...form, educationType: validatedForm.educationType };
 
     const operation = type === "ҚМЖ" ? "lesson_plan" : "open_lesson";
     const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", operation, { type });
 
     try {
-      const text = await createLareperCompletion([
-        { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson") },
-        { role: "user", content: buildPrompt(type, form, duration) },
-      ], { json: true, maxTokens: 8192, temperature: 0.3 });
-      if (!text) throw new Error("Lareper бос жауап қайтарды.");
-      const generated = outputSchema.parse(JSON.parse(text));
-      assertQuality(generated.stages, duration);
+      const messages: AiMessage[] = [
+        { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson", locale) },
+        { role: "user", content: buildPrompt(type, normalizedForm, duration, locale) },
+      ];
+      let completion = await createLareperCompletionWithMetadata(messages, {
+        json: true,
+        maxTokens: 8192,
+        temperature: 0.3,
+      });
+      let generated: z.infer<typeof lessonPlanOutputSchema> | undefined;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          generated = validateLessonPlanOutput(completion.content, completion.finishReason, duration);
+          break;
+        } catch (error) {
+          if (!(error instanceof LessonOutputProblem)) throw error;
+          logRejectedOutput(completion, attempt, error);
+          if (attempt === 2) throw new ApiError(outputFailureMessage(error, locale), 502);
+          messages.push(
+            { role: "assistant", content: completion.content },
+            { role: "user", content: repairPrompt(error, completion.finishReason, locale) },
+          );
+          completion = await createLareperCompletionWithMetadata(messages, {
+            json: true,
+            maxTokens: 8192,
+            temperature: 0.2,
+          });
+        }
+      }
+      if (!generated) throw new ApiError("AI жоспарын тексеру мүмкін болмады. Қайта көріңіз.", 502);
 
       const sourceNotice = form.sourceName
         ? `Жоспар мұғалім берген «${form.sourceName}» материалы мен AI көмегімен әзірленді. Нақты деректерді сабақ алдында тексеріңіз.`
@@ -117,6 +184,7 @@ export async function POST(request: Request) {
             date: validated.date,
             teacher: validated.teacher,
             grade: validated.grade,
+            educationType: validated.educationType,
             studentCount: validated.studentCount,
             learningObjective: validated.learningObjective,
             lessonObjective: validated.lessonObjective,
@@ -131,6 +199,7 @@ export async function POST(request: Request) {
           title: `Ашық сабақ: ${validated.topic}`,
           subject: validated.subject,
           grade: validated.grade,
+          educationType: validated.educationType,
           teacher: validated.teacher,
           date: validated.date,
           studentCount: validated.studentCount,
@@ -174,6 +243,12 @@ export async function POST(request: Request) {
       });
       logSafeError("Lareper lesson generation failed", error);
       if (error instanceof ApiError) throw error;
+      if (error instanceof LareperError || error instanceof LareperCompletionError) {
+        logLareperFailure(error, aiStatus.model);
+      }
+      if (error instanceof LareperCompletionError) {
+        throw new ApiError("Lareper API жарамсыз жауап қайтарды. API конфигурациясы мен модель үйлесімділігін тексеріңіз.", 502);
+      }
       throw new ApiError(
         error instanceof LareperError
           ? lareperErrorMessage(error, "text")

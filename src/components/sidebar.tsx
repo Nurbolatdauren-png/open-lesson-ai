@@ -20,25 +20,30 @@ import {
   PanelsTopLeft,
   Shield,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { useApp } from "@/components/app-provider";
+import { translations } from "@/lib/i18n";
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const menuItems = [
-  { label: "Басты бет", href: "/", icon: LayoutDashboard },
-  { label: "AI көмекші", href: "/ai-chat", icon: MessageSquareText },
-  { label: "Сурет жасау", href: "/image-generator", icon: ImagePlus },
-  { label: "ҚМЖ жасау", href: "/planner", icon: BookOpen },
-  { label: "Ашық сабақ жасау", href: "/open-lesson", icon: GraduationCap },
-  { label: "Презентация жасау", href: "/presentation", icon: Presentation },
-  { label: "Тапсырма құрастыру", href: "/tasks", icon: ListChecks },
-  { label: "Тест және сұрақтар", href: "/questions", icon: CircleHelp },
-  { label: "Менің жобаларым", href: "/projects", icon: FolderOpen },
-  { label: "Жұмыс кеңістігі", href: "/workspace", icon: PanelsTopLeft },
-  { label: "Қолдау орталығы", href: "/support", icon: LifeBuoy },
-  { label: "Баптаулар", href: "/settings", icon: Settings },
+type AppNavigationKey = keyof typeof translations.kk.appNav;
+
+const menuItems: { key: AppNavigationKey; href: string; icon: LucideIcon }[] = [
+  { key: "dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { key: "assistant", href: "/ai-chat", icon: MessageSquareText },
+  { key: "images", href: "/image-generator", icon: ImagePlus },
+  { key: "planner", href: "/planner", icon: BookOpen },
+  { key: "openLesson", href: "/open-lesson", icon: GraduationCap },
+  { key: "presentation", href: "/presentation", icon: Presentation },
+  { key: "tasks", href: "/tasks", icon: ListChecks },
+  { key: "questions", href: "/questions", icon: CircleHelp },
+  { key: "projects", href: "/projects", icon: FolderOpen },
+  { key: "workspace", href: "/workspace", icon: PanelsTopLeft },
+  { key: "support", href: "/support", icon: LifeBuoy },
+  { key: "settings", href: "/settings", icon: Settings },
 ];
 
 export default function Sidebar({
@@ -46,6 +51,8 @@ export default function Sidebar({
   onClose,
 }: SidebarProps) {
   const pathname = usePathname();
+  const { locale } = useApp();
+  const text = translations[locale];
   const [adminRole, setAdminRole] = useState(false);
 
   useEffect(() => {
@@ -70,12 +77,13 @@ export default function Sidebar({
   }, []);
 
   const visibleItems = adminRole
-    ? [...menuItems, { label: "Әкімші панелі", href: "/admin", icon: Shield }]
+    ? [...menuItems, { key: "admin" as AppNavigationKey, href: "/admin", icon: Shield }]
     : menuItems;
 
   return (
     <aside
       className={`
+        app-sidebar
         fixed left-0 top-0 z-50
         flex h-screen w-[270px] flex-col
         border-r border-slate-200 bg-white
@@ -86,7 +94,7 @@ export default function Sidebar({
       `}
     >
       {/* Logo */}
-      <div className="flex h-[82px] items-center justify-between border-b border-slate-100 px-6">
+      <div className="flex h-[76px] items-center justify-between border-b border-slate-100 px-6">
 
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#244B36] text-white">
@@ -110,7 +118,7 @@ export default function Sidebar({
         <button
           onClick={onClose}
           className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 lg:hidden"
-          aria-label="Мәзірді жабу"
+          aria-label={text.sidebar.closeMenu}
         >
           <X size={20} />
         </button>
@@ -120,7 +128,7 @@ export default function Sidebar({
       <div className="flex-1 overflow-y-auto px-4 py-7">
 
         <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[1.8px] text-slate-400">
-          МӘЗІР
+          {text.sidebar.menu}
         </p>
 
         <nav className="space-y-1.5">
@@ -129,7 +137,7 @@ export default function Sidebar({
 
             return (
               <Link
-                key={item.label}
+                key={item.key}
                 href={item.href}
                 onClick={onClose}
                 aria-current={pathname === item.href ? "page" : undefined}
@@ -154,10 +162,10 @@ export default function Sidebar({
                   }
                 />
 
-                <span>{item.label}</span>
+                <span>{text.appNav[item.key]}</span>
 
                 {pathname === item.href && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />
+                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#78866A]" />
                 )}
               </Link>
             );
@@ -181,11 +189,11 @@ export default function Sidebar({
             </h3>
 
             <p className="mt-1 text-[11px] leading-relaxed text-[#777D75]">
-              Сабақ материалдарын бір жұмыс кеңістігінде дайындаңыз.
+              {text.sidebar.description}
             </p>
 
             <Link href="/ai-chat" onClick={onClose} className="mt-4 block w-full rounded-lg bg-[#244B36] px-3 py-2 text-center text-xs font-bold text-white transition hover:bg-[#1A3928]">
-              AI көмекшіні ашу
+              {text.sidebar.openAssistant}
             </Link>
           </div>
         </div>
