@@ -68,7 +68,7 @@ function ProjectsContent() {
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-100 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700"><FolderOpen size={14} /> Жеке кітапхана</div>
           <h1 className="text-3xl font-extrabold tracking-tight text-navy">Менің жобаларым</h1>
-          <p className="mt-2 text-sm text-slate-500">Жасалған материалдар осы құрылғыда автоматты түрде сақталады.</p>
+          <p className="mt-2 text-sm text-slate-500">Жобалар аккаунтыңызға тіркеліп, Supabase-та сақталады; жергілікті көшірме де қолжетімді.</p>
         </div>
         <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-600">Барлығы: <span className="text-purple-600">{projects.length}</span></p>
       </section>

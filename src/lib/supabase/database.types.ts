@@ -343,7 +343,7 @@ export interface Database {
           p_href?: string | null;
           p_metadata?: Json;
         };
-        Returns: string;
+        Returns: string | null;
       };
       create_support_conversation: {
         Args: { p_subject: string; p_body: string };
@@ -358,6 +358,21 @@ export interface Database {
           p_metadata?: Json;
         };
         Returns: number;
+      };
+      notify_support_admins: {
+        Args: {
+          p_conversation_id: string;
+          p_message_id: string;
+        };
+        Returns: number;
+      };
+      touch_profile_activity: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      ensure_own_profile: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
       };
       get_platform_analytics: {
         Args: { p_days?: number };

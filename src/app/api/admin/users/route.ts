@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError, errorResponse, requireRole } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { removeUserStorageFiles } from "@/lib/supabase/storage-cleanup";
 
 const changeSchema = z.object({
   userId: z.uuid(),
@@ -40,6 +41,14 @@ async function logAdminAction(
     metadata,
   });
   if (error) logSafeError("Admin activity write failed", error);
+}
+
+async function readJson(request: Request) {
+  try {
+    return await request.json();
+  } catch {
+    throw new ApiError("Сұрау JSON пішімінде болуы керек.", 400);
+  }
 }
 
 export async function GET(request: Request) {
@@ -86,7 +95,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const { user: actor, role: actorRole } = await requireRole(["admin", "super_admin"]);
-    const parsed = changeSchema.safeParse(await request.json());
+    const parsed = changeSchema.safeParse(await readJson(request));
     if (!parsed.success) throw new ApiError(parsed.error.issues[0]?.message || "Әкімші әрекеті жарамсыз.", 400);
     const { userId, action, role } = parsed.data;
     if (action === "set_role" && actorRole === "admin" && role === "super_admin") {
@@ -123,7 +132,7 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const { user: actor } = await requireRole(["admin", "super_admin"]);
-    const parsed = deleteSchema.safeParse(await request.json());
+    const parsed = deleteSchema.safeParse(await readJson(request));
     if (!parsed.success) throw new ApiError("Пайдаланушыны жою үшін DELETE растауы қажет.", 400);
     const admin = getSupabaseAdminClient();
     const target = await getTarget(admin, parsed.data.userId);
@@ -132,8 +141,9 @@ export async function DELETE(request: Request) {
     }
     const { error } = await admin.auth.admin.deleteUser(parsed.data.userId);
     if (error) throw new ApiError("Аккаунтты жою мүмкін болмады.", 503);
+    const cleanupWarnings = await removeUserStorageFiles(admin, parsed.data.userId);
     await logAdminAction(admin, actor.id, null, "user_deleted", { deletedUserId: parsed.data.userId });
-    return Response.json({ deleted: true });
+    return Response.json({ deleted: true, cleanupWarnings });
   } catch (error) {
     return errorResponse(error);
   }

@@ -6,7 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { PublicQuizQuestion } from "@/lib/realtime-quiz";
 
 type SessionStatus = "waiting" | "active" | "closed";
-type QuestionResult = { correct: boolean; points: number; explanation: string; correctAnswers: string[] };
+type QuestionResult = { accepted: true };
 
 const publicQuestionTypes = [
   "Бір дұрыс жауап",
@@ -28,8 +28,36 @@ export default function StudentQuiz({ code }: { code: string }) {
   const [textAnswer, setTextAnswer] = useState("");
   const [result, setResult] = useState<QuestionResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [notice, setNotice] = useState("");
   const [realtimeAvailable, setRealtimeAvailable] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function restoreParticipant() {
+      try {
+        const response = await fetch(`/api/quiz-sessions/${code}/join`, { cache: "no-store" });
+        if (response.status === 401 || response.status === 404) return;
+        const value: unknown = await response.json();
+        if (!response.ok || !isJoinStatus(value)) {
+          throw new Error(readError(value, "Қатысу сеансын қалпына келтіру мүмкін болмады."));
+        }
+        if (!active) return;
+        setParticipantId(value.participant.id);
+        setName(value.participant.display_name);
+        setTitle(value.session.title);
+        setStatus(value.session.status);
+        setQuestion(value.question);
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Қатысу сеансын қалпына келтіру мүмкін болмады.");
+      } finally {
+        if (active) setRestoring(false);
+      }
+    }
+
+    void restoreParticipant();
+    return () => { active = false; };
+  }, [code]);
 
   useEffect(() => {
     if (!supabase || !participantId) return;
@@ -50,7 +78,7 @@ export default function StudentQuiz({ code }: { code: string }) {
         }
       });
     const timer = window.setInterval(() => {
-      fetch(`/api/quiz-sessions/${code}/join?participantId=${encodeURIComponent(participantId)}`, { cache: "no-store" })
+        fetch(`/api/quiz-sessions/${code}/join`, { cache: "no-store" })
         .then(async (response) => {
           const value: unknown = await response.json();
           if (response.ok && isJoinStatus(value)) {
@@ -110,7 +138,7 @@ export default function StudentQuiz({ code }: { code: string }) {
       const response = await fetch(`/api/quiz-sessions/${code}/answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ participantId, questionId: question.id, response: responseValue }),
+        body: JSON.stringify({ questionId: question.id, response: responseValue }),
       });
       const value: unknown = await response.json();
       if (!response.ok || !isQuestionResult(value)) throw new Error(readError(value, "Жауапты жіберу мүмкін болмады."));
@@ -126,6 +154,16 @@ export default function StudentQuiz({ code }: { code: string }) {
     setSelected((current) => question?.type === "Бірнеше дұрыс жауап"
       ? current.includes(id) ? current.filter((value) => value !== id) : [...current, id]
       : current.includes(id) ? [] : [id]);
+  }
+
+  if (!participantId && restoring) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-lg items-center px-4 py-10">
+        <div className="dashboard-card flex w-full items-center justify-center gap-3 p-8 text-sm text-slate-500">
+          <LoaderCircle size={18} className="animate-spin" /> Қатысу сеансы тексеріліп жатыр...
+        </div>
+      </main>
+    );
   }
 
   if (!participantId) {
@@ -156,7 +194,7 @@ export default function StudentQuiz({ code }: { code: string }) {
       {status === "closed" && <div className="dashboard-card p-8 text-center"><CheckCircle2 size={30} className="mx-auto text-emerald-700" /><h2 className="mt-4 font-bold text-navy">Тест аяқталды</h2><p className="mt-2 text-sm text-slate-500">Жауаптарыңыз мұғалімге жіберілді.</p></div>}
       {status === "active" && question && (
         <article className="dashboard-card space-y-5 p-5 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">{question.type}</span><span className="text-xs text-slate-500">{question.difficulty} · {question.points} ұпай</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">{question.type}</span><span className="text-xs text-slate-500">{question.difficulty}</span></div>
           <p className="whitespace-pre-line text-base font-semibold leading-7 text-slate-800">{question.prompt}</p>
           {question.type === "Қысқа жауап" || question.type === "Бос орынды толтыру" ? (
             <textarea disabled={!!result} value={textAnswer} onChange={(event) => setTextAnswer(event.target.value)} rows={3} placeholder="Жауабыңызды жазыңыз" className="w-full rounded-xl border border-slate-200 p-3 text-sm disabled:bg-slate-50" />
@@ -181,9 +219,9 @@ export default function StudentQuiz({ code }: { code: string }) {
               ))}
             </div>
           )}
-          {result && <div className={`rounded-xl p-4 text-sm ${result.correct ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
-            <p className="font-bold">{result.correct ? `Дұрыс жауап · ${result.points} ұпай` : "Жауап қабылданды"}</p>
-            <p className="mt-1 leading-6">{result.explanation}</p>
+          {result && <div className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
+            <p className="font-bold">Жауабыңыз қабылданды.</p>
+            <p className="mt-1 leading-6">Нәтиже мен жауап кілті тест аяқталған соң мұғалімге қолжетімді болады.</p>
           </div>}
           <button type="button" disabled={busy || !!result} onClick={submitAnswer} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-60">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={15} />} Жауапты жіберу</button>
           {!result && <p className="text-xs text-slate-400">Дұрыс жауаптар тест барысында көрсетілмейді.</p>}
@@ -234,18 +272,26 @@ function isJoined(value: unknown): value is {
     "realtimeAvailable" in value && typeof value.realtimeAvailable === "boolean");
 }
 
-function isJoinStatus(value: unknown): value is { session: { status: SessionStatus }; question: PublicQuizQuestion | null } {
+function isJoinStatus(value: unknown): value is {
+  participant: { id: string; display_name: string };
+  session: { title: string; status: SessionStatus };
+  question: PublicQuizQuestion | null;
+} {
   return Boolean(value && typeof value === "object" &&
+    "participant" in value && value.participant && typeof value.participant === "object" &&
+    "id" in value.participant && typeof value.participant.id === "string" &&
+    "display_name" in value.participant && typeof value.participant.display_name === "string" &&
     "session" in value && value.session && typeof value.session === "object" &&
+    "title" in value.session && typeof value.session.title === "string" &&
     "status" in value.session && (value.session.status === "waiting" || value.session.status === "active" || value.session.status === "closed") &&
     "question" in value && (value.question === null || isPublicQuestion(value.question)));
 }
 
 function isQuestionResult(value: unknown): value is QuestionResult {
   return Boolean(value && typeof value === "object" &&
-    "correct" in value && typeof value.correct === "boolean" &&
-    "points" in value && typeof value.points === "number" &&
-    "explanation" in value && typeof value.explanation === "string" &&
-    "correctAnswers" in value && Array.isArray(value.correctAnswers) &&
-    value.correctAnswers.every((answer) => typeof answer === "string"));
+    "accepted" in value && value.accepted === true &&
+    !("correct" in value) &&
+    !("points" in value) &&
+    !("correctAnswers" in value) &&
+    !("explanation" in value));
 }

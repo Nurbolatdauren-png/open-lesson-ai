@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { quizDocumentSchema } from "@/lib/education";
 import { gradeResponse } from "@/lib/realtime-quiz";
+import { readQuizGuestParticipantId } from "@/lib/realtime-quiz-guest";
 import { ApiError, errorResponse } from "@/lib/supabase/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const answerSchema = z.object({
-  participantId: z.uuid(),
   questionId: z.string().min(1).max(80),
   response: z.array(z.string().max(500)).min(1).max(8),
 });
@@ -16,6 +16,8 @@ export async function POST(request: Request, context: RouteContext<"/api/quiz-se
     if (!/^[A-F0-9]{10}$/i.test(code)) throw new ApiError("Сессия коды дұрыс емес.", 400);
     const body = answerSchema.safeParse(await request.json());
     if (!body.success) throw new ApiError("Жауап пішімі жарамсыз.", 400);
+    const participantId = readQuizGuestParticipantId(request, code);
+    if (!participantId) throw new ApiError("Қатысушы сеансы жарамсыз немесе аяқталған.", 401);
 
     const supabase = getSupabaseAdminClient();
     const { data: session, error: sessionError } = await supabase
@@ -29,7 +31,7 @@ export async function POST(request: Request, context: RouteContext<"/api/quiz-se
     const { data: participant, error: participantError } = await supabase
       .from("quiz_participants")
       .select("id")
-      .eq("id", body.data.participantId)
+      .eq("id", participantId)
       .eq("session_id", session.id)
       .maybeSingle();
     if (participantError) throw participantError;
@@ -52,7 +54,7 @@ export async function POST(request: Request, context: RouteContext<"/api/quiz-se
     if (insertError?.code === "23514") throw new ApiError("Сұрақ аяқталды немесе жауап қабылданбады.", 409);
     if (insertError) throw insertError;
 
-    return Response.json(result);
+    return Response.json({ accepted: true });
   } catch (error) {
     return errorResponse(error);
   }

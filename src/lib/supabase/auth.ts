@@ -14,7 +14,17 @@ export async function requireUser() {
   const supabase = await getSupabaseServerClient();
   if (!supabase) throw new ApiError("Supabase URL және anon key конфигурацияланбаған.", 503);
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) throw new ApiError("Бұл әрекет үшін мұғалім аккаунтына кіріңіз.", 401);
+  if (error) {
+    if (error.name === "AuthSessionMissingError" || error.status === 401) {
+      throw new ApiError("Бұл әрекет үшін мұғалім аккаунтына кіріңіз.", 401);
+    }
+    logSafeError("Authenticated user lookup failed", error, {
+      operation: "auth.getUser",
+      httpStatus: 503,
+    });
+    throw new ApiError("Сессияны тексеру уақытша мүмкін болмады.", 503);
+  }
+  if (!user) throw new ApiError("Бұл әрекет үшін мұғалім аккаунтына кіріңіз.", 401);
   return user;
 }
 

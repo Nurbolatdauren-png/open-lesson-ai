@@ -17,9 +17,12 @@
 
 ## Validation
 
-- `npm run build` — passed; all existing application pages and AI routes were included.
-- `npm run lint` — passed.
-- `npx tsc --noEmit` — passed after the build regenerated `.next/types`.
-- Local smoke test: `/` and `/api/ai/status` returned HTTP 200; chat, generation, lesson, questions, image, and connection-check POST routes returned HTTP 401 without a teacher session.
-- Built client JavaScript contains no server API-key variable names or key-shaped tokens.
-- Live authenticated calls to Lareper and Supabase, model availability, Anthropic mode, balance retrieval, and image generation remain unverified. No balance API is documented; balance checks remain in the seller portal.
+- `npm run lint` — passed without warnings after the final code changes.
+- `npm run build` — passed; Next.js generated all pages and API routes.
+- `npx tsc --noEmit` — passed.
+- Local production-build smoke test: `/login` returned HTTP 200; unauthenticated `/settings` and `/admin` redirected to `/login`; `/api/account` and `/api/ai/chat` returned HTTP 401.
+- Built client JavaScript contains no server API-key environment variable names or key-shaped tokens.
+- `.env.local` is ignored by Git. Environment variable names and set/unset status were checked without printing values.
+- Account deletion cleanup and notification preference changes are implemented locally. The new `20261115060000_notification_preferences.sql` is not applied; it must be reviewed against the live schema and manually applied.
+- Live authenticated calls to Lareper and Supabase, model availability, Anthropic mode, balance retrieval, email delivery, Storage, RLS, and Vercel deployment remain unverified. No balance API is documented; balance checks remain in the seller portal.
+- Any API credential previously shared in chat should be rotated in the vendor console and replaced in local/Vercel server-only environment variables.

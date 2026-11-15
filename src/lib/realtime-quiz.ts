@@ -1,6 +1,9 @@
 import type { QuizQuestion } from "@/lib/education";
 
-export type PublicQuizQuestion = Omit<QuizQuestion, "correctAnswers" | "explanation" | "evidence" | "sourceName">;
+export type PublicQuizQuestion = Omit<
+  QuizQuestion,
+  "correctAnswers" | "explanation" | "evidence" | "sourceName" | "points"
+>;
 
 export function toPublicQuestion(question: QuizQuestion): PublicQuizQuestion {
   return {
@@ -9,7 +12,6 @@ export function toPublicQuestion(question: QuizQuestion): PublicQuizQuestion {
     prompt: question.prompt,
     options: question.options,
     difficulty: question.difficulty,
-    points: question.points,
   };
 }
 

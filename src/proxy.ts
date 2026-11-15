@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/supabase/database.types";
+import { logSafeError } from "@/lib/supabase/diagnostics";
 
 const publicPages = new Set([
   "/login",
@@ -55,8 +56,14 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error) {
+  let authResult: Awaited<ReturnType<typeof supabase.auth.getUser>>;
+  try {
+    authResult = await supabase.auth.getUser();
+  } catch (requestError) {
+    logSafeError("Proxy session validation failed", requestError, {
+      operation: "proxy.auth.getUser",
+      httpStatus: 503,
+    });
     if (pathname.startsWith("/api/")) {
       return Response.json(
         { error: "Пайдаланушы сессиясын тексеру уақытша мүмкін болмады." },
@@ -66,7 +73,23 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login?reason=auth", request.url));
   }
 
-  if (!user) {
+  const { data: { user }, error } = authResult;
+  const missingSession = error?.name === "AuthSessionMissingError";
+  if (error && !missingSession) {
+    logSafeError("Proxy session validation failed", error, {
+      operation: "proxy.auth.getUser",
+      httpStatus: 503,
+    });
+    if (pathname.startsWith("/api/")) {
+      return Response.json(
+        { error: "Пайдаланушы сессиясын тексеру уақытша мүмкін болмады." },
+        { status: 503 },
+      );
+    }
+    return NextResponse.redirect(new URL("/login?reason=auth", request.url));
+  }
+
+  if (!user || missingSession) {
     if (pathname.startsWith("/api/")) {
       return Response.json({ error: "Бұл әрекет үшін аккаунтқа кіріңіз." }, { status: 401 });
     }
@@ -80,6 +103,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

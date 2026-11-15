@@ -40,16 +40,54 @@ type UserProfile = {
   last_activity_at: string | null;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 function isProfileResponse(value: unknown): value is { profile: UserProfile } {
-  return !!value && typeof value === "object" && "profile" in value &&
-    !!value.profile && typeof value.profile === "object" &&
-    "id" in value.profile && typeof value.profile.id === "string" &&
-    "email" in value.profile && typeof value.profile.email === "string" &&
-    "role" in value.profile && ["super_admin", "admin", "teacher"].includes(String(value.profile.role));
+  if (!isRecord(value) || !isRecord(value.profile)) return false;
+  const profile = value.profile;
+  const preferences = profile.notification_preferences;
+  return typeof profile.id === "string" &&
+    typeof profile.full_name === "string" &&
+    typeof profile.email === "string" &&
+    ["super_admin", "admin", "teacher"].includes(String(profile.role)) &&
+    (profile.avatar_path === null || typeof profile.avatar_path === "string") &&
+    (profile.avatar_url === null || typeof profile.avatar_url === "string") &&
+    ["kk", "ru"].includes(String(profile.locale)) &&
+    ["light", "dark"].includes(String(profile.theme)) &&
+    typeof profile.created_at === "string" &&
+    (profile.last_activity_at === null || typeof profile.last_activity_at === "string") &&
+    isRecord(preferences) &&
+    typeof preferences.new_messages === "boolean" &&
+    typeof preferences.admin_replies === "boolean" &&
+    typeof preferences.system === "boolean";
+}
+
+async function readApiResponse(response: Response): Promise<unknown> {
+  const body = await response.text();
+  if (!body.trim()) {
+    throw new Error(`Сервер бос жауап қайтарды (HTTP ${response.status}).`);
+  }
+
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(`Сервер JSON орнына басқа жауап қайтарды (HTTP ${response.status}).`);
+  }
+
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    throw new Error(`Серверден жарамсыз JSON алынды (HTTP ${response.status}).`);
+  }
+}
+
+function redirectedToLogin(response: Response) {
+  return response.redirected && new URL(response.url, window.location.origin).pathname === "/login";
 }
 
 function readError(value: unknown, fallback: string) {
-  if (value && typeof value === "object" && "error" in value && typeof value.error === "string") return value.error;
+  if (isRecord(value) && typeof value.error === "string") return value.error;
   return fallback;
 }
 
@@ -69,6 +107,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { teacherName, setTeacherName, theme, setTheme, notify } = useApp();
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileError, setProfileError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [checkingAi, setCheckingAi] = useState(false);
@@ -78,21 +117,40 @@ export default function SettingsPage() {
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
+    setProfileError("");
+    let responseStatus: number | null = null;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await fetch("/api/account", { cache: "no-store" });
-      const result: unknown = await response.json();
+      const response = await fetch("/api/account", { cache: "no-store", signal: controller.signal });
+      responseStatus = response.status;
+      if (response.status === 401 || redirectedToLogin(response)) {
+        router.replace(`/login?next=${encodeURIComponent("/settings")}`);
+        return;
+      }
+      const result = await readApiResponse(response);
       if (!response.ok || !isProfileResponse(result)) {
-        throw new Error(readError(result, "Профильді жүктеу мүмкін болмады."));
+        const message = readError(result, "Профильді жүктеу мүмкін болмады.");
+        throw new Error(message);
       }
       setProfile(result.profile);
       setTeacherName(result.profile.full_name || "Мұғалім");
       setTheme(result.profile.theme);
+      setProfileError("");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Профильді жүктеу мүмкін болмады.");
+      const message = error instanceof DOMException && error.name === "AbortError"
+        ? "Профильді жүктеу уақыты аяқталды. Байланысты тексеріп, қайталап көріңіз."
+        : error instanceof Error
+          ? error.message
+          : "Профильді жүктеу мүмкін болмады.";
+      setProfileError(message);
+      console.warn("[settings] Profile load failed", { operation: "GET /api/account", status: responseStatus });
+      notify(message);
     } finally {
+      window.clearTimeout(timeout);
       setLoading(false);
     }
-  }, [notify, setTeacherName, setTheme]);
+  }, [notify, router, setTeacherName, setTheme]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadProfile(), 0);
@@ -107,14 +165,18 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
       });
-      const result: unknown = await response.json();
-      if (!response.ok) throw new Error(readError(result, "Параметрлер сақталмады."));
+      const result = await readApiResponse(response);
+      if (!response.ok) {
+        throw new Error(readError(result, "Параметрлер сақталмады."));
+      }
       if (isProfileResponse(result)) {
         setProfile((current) => current ? { ...current, ...result.profile } : result.profile);
       }
       notify(successMessage);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Параметрлер сақталмады.");
+      const message = error instanceof Error ? error.message : "Параметрлер сақталмады.";
+      console.warn("[settings] Profile update failed", { operation: "PATCH /api/account" });
+      notify(message);
       throw error;
     } finally {
       setSaving(false);
@@ -246,7 +308,7 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirmation }),
       });
-      const result: unknown = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok) throw new Error(readError(result, "Аккаунтты жою мүмкін болмады."));
       await getSupabaseBrowserClient()?.auth.signOut();
       router.replace("/register");
@@ -261,7 +323,7 @@ export default function SettingsPage() {
     setAiCheckMessage("");
     try {
       const response = await fetch("/api/ai/status", { method: "POST" });
-      const result: unknown = await response.json();
+      const result = await readApiResponse(response);
       if (!result || typeof result !== "object") throw new Error("Серверден жарамсыз тексеру жауабы алынды.");
       const message = "message" in result && typeof result.message === "string"
         ? result.message
@@ -302,7 +364,15 @@ export default function SettingsPage() {
       {loading ? (
         <div className="dashboard-card flex items-center gap-3 p-8 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin" /> Профиль жүктеліп жатыр...</div>
       ) : !profile ? (
-        <div role="alert" className="dashboard-card flex items-start gap-3 p-6 text-sm text-rose-700"><AlertCircle size={18} className="mt-0.5 shrink-0" />Профильді ашу мүмкін болмады. Supabase migration орындағаныңызды тексеріп, бетті жаңартыңыз.</div>
+        <div role="alert" className="dashboard-card flex items-start gap-3 p-6 text-sm text-rose-700">
+          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+          <div className="space-y-3">
+            <p>{profileError || "Профиль деректерін жүктеу сәтсіз аяқталды."}</p>
+            <button type="button" onClick={() => void loadProfile()} disabled={loading} className="rounded-lg border border-rose-200 px-3 py-2 font-semibold hover:bg-rose-50 disabled:opacity-60">
+              {loading ? "Жүктеліп жатыр..." : "Қайталап көру"}
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <section className="dashboard-card p-5 sm:p-7">

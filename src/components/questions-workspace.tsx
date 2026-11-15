@@ -354,7 +354,12 @@ export default function QuestionsWorkspace() {
   }
 
   if (!hydrated) return <div className="dashboard-card p-8 text-sm text-slate-500">Жобалар жүктеліп жатыр...</div>;
-  const realtimeConfigured = Boolean(supabase && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const realtimeConfigured = Boolean(
+    supabase &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 animate-fade-in">

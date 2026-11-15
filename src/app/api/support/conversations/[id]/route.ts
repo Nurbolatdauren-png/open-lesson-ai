@@ -88,12 +88,9 @@ export async function POST(request: Request, context: RouteContext<"/api/support
           p_href: `/support?conversation=${id}`,
           p_metadata: { conversationId: id },
         })
-      : await supabase.rpc("notify_platform_admins", {
-          p_kind: "support_message",
-          p_title: "Қолдау сұрауында жаңа хабарлама",
-          p_body: conversation.subject,
-          p_href: `/admin?tab=support&conversation=${id}`,
-          p_metadata: { conversationId: id, senderId: user.id },
+        : await supabase.rpc("notify_support_admins", {
+            p_conversation_id: id,
+            p_message_id: message.id,
         });
     if (notification.error) logSafeError("Support message notification failed", notification.error);
 

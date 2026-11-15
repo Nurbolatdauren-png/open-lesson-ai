@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Json } from "@/lib/supabase/database.types";
 import { ApiError, errorResponse, requireUser } from "@/lib/supabase/auth";
-import { logSafeError } from "@/lib/supabase/diagnostics";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { createUserNotification } from "@/lib/supabase/notifications";
 
 const projectSchema = z.object({
   id: z.uuid(),
@@ -73,14 +73,13 @@ export async function PUT(request: Request) {
       .single();
     if (error) throw new ApiError("Құжат Supabase-та сақталмады. RLS migration және желіні тексеріңіз.", 503);
     if (!existing) {
-      const { error: notificationError } = await supabase.rpc("create_platform_notification", {
-        p_user_id: user.id,
-        p_kind: "document_created",
-        p_title: "Жаңа оқу материалы сақталды",
-        p_body: project.title,
-        p_href: "/workspace",
+      await createUserNotification(supabase, {
+        userId: user.id,
+        kind: "document_created",
+        title: "Жаңа оқу материалы сақталды",
+        body: project.title,
+        href: "/workspace",
       });
-      if (notificationError) logSafeError("Document notification insert failed", notificationError);
     }
     return Response.json({ document: data });
   } catch (error) {

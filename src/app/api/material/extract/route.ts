@@ -1,5 +1,6 @@
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import mammoth from "mammoth";
+import { errorResponse, requireUser } from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
 
@@ -7,6 +8,12 @@ const MAX_FILE_SIZE = 12 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 50_000;
 
 export async function POST(request: Request) {
+  try {
+    await requireUser();
+  } catch (error) {
+    return errorResponse(error);
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();

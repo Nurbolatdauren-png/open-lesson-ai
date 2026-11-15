@@ -87,14 +87,23 @@ export async function POST(request: Request) {
       logSafeError("Support conversation creation failed", error);
       throw new ApiError("Қолдау сұрауын сақтау мүмкін болмады. Supabase migration/RLS баптауын тексеріңіз.", 503);
     }
-    const { error: notificationError } = await supabase.rpc("notify_platform_admins", {
-      p_kind: "support_message",
-      p_title: "Жаңа қолдау сұрауы",
-      p_body: parsed.data.subject,
-      p_href: `/admin?tab=support&conversation=${conversationId}`,
-      p_metadata: { conversationId, senderId: user.id },
-    });
-    if (notificationError) logSafeError("Admin support notification failed", notificationError);
+    const { data: initialMessage, error: messageLookupError } = await supabase
+      .from("support_messages")
+      .select("id")
+      .eq("conversation_id", conversationId)
+      .eq("sender_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (messageLookupError) {
+      logSafeError("Initial support message lookup failed", messageLookupError);
+    } else if (initialMessage) {
+      const { error: notificationError } = await supabase.rpc("notify_support_admins", {
+        p_conversation_id: conversationId,
+        p_message_id: initialMessage.id,
+      });
+      if (notificationError) logSafeError("Admin support notification failed", notificationError);
+    }
 
     return Response.json({ conversationId }, { status: 201 });
   } catch (error) {

@@ -13,7 +13,7 @@ const updates = [
   {
     icon: CheckCircle2,
     title: "Материалдар автоматты сақталады",
-    text: "Жобаларыңыз браузердің LocalStorage жадында қалады.",
+    text: "Жобаларыңыз аккаунтыңызға байланыстырылып Supabase-та сақталады және жергілікті көшірмемен синхрондалады.",
     href: "/projects",
     color: "text-emerald-600",
     bg: "bg-emerald-50",

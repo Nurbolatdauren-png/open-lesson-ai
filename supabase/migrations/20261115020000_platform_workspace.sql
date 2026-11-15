@@ -1,3 +1,22 @@
+do $$
+begin
+  if to_regclass('public.ai_usage_logs') is null then
+    raise exception 'Apply 20261115000000_ai_workspace.sql first: public.ai_usage_logs is missing.';
+  end if;
+  if to_regclass('storage.objects') is null or to_regclass('storage.buckets') is null then
+    raise exception 'Supabase Storage is required: storage.objects and storage.buckets must exist.';
+  end if;
+  if not exists (
+    select 1
+    from pg_catalog.pg_class c
+    where c.oid = to_regclass('storage.objects')
+      and c.relrowsecurity
+  ) then
+    raise exception 'Supabase Storage RLS must be enabled on storage.objects.';
+  end if;
+end;
+$$;
+
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
@@ -23,21 +42,147 @@ alter table public.profiles add column if not exists updated_at timestamptz not 
 alter table public.profiles add column if not exists last_activity_at timestamptz;
 
 do $$
+declare
+  unexpected_roles text;
 begin
+  select pg_catalog.string_agg(
+    coalesce(profile_role, '<NULL>'),
+    ', ' order by coalesce(profile_role, '<NULL>')
+  )
+  into unexpected_roles
+  from (
+    select distinct role::text as profile_role
+    from public.profiles
+    where role is null
+       or role::text not in ('super_admin', 'admin', 'teacher')
+  ) invalid_roles;
+
+  if unexpected_roles is not null then
+    raise exception 'Unexpected existing profiles.role values: %. Map these roles explicitly before rerunning this migration.', unexpected_roles;
+  end if;
+end;
+$$;
+
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('super_admin', 'admin', 'teacher')) not valid;
+alter table public.profiles alter column role set default 'teacher';
+alter table public.profiles alter column role set not null;
+
+create or replace function public.profile_set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at = pg_catalog.now();
+  return new;
+end;
+$$;
+
+revoke all on function public.profile_set_updated_at() from public, anon, authenticated;
+drop trigger if exists profiles_set_updated_at on public.profiles;
+create trigger profiles_set_updated_at
+before update on public.profiles
+for each row execute function public.profile_set_updated_at();
+
+create or replace function public.touch_profile_activity()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_id uuid := auth.uid();
+begin
+  if actor_id is null then
+    raise exception 'Unauthorized' using errcode = '42501';
+  end if;
+  update public.profiles
+  set last_activity_at = pg_catalog.now()
+  where id = actor_id;
+end;
+$$;
+
+revoke all on function public.touch_profile_activity() from public, anon, authenticated;
+grant execute on function public.touch_profile_activity() to authenticated;
+
+do $$
+declare
+  has_legacy_user_id boolean;
+  legacy_user_id_mismatch boolean;
+begin
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
+  ) into has_legacy_user_id;
+
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles'
+      and column_name = 'id' and data_type <> 'uuid'
+  ) then
+    raise exception 'profiles.id must be uuid; convert it only after planning a safe data-preserving migration.';
+  end if;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles'
+      and column_name = 'user_id' and data_type <> 'uuid'
+  ) then
+    raise exception 'profiles.user_id must be uuid before it can be copied to profiles.id.';
+  end if;
+
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
   ) then
     execute 'update public.profiles set id = user_id where id is null';
   end if;
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.profiles'::regclass and contype = 'p'
-  ) and not exists (
-    select 1 from pg_indexes
-    where schemaname = 'public' and tablename = 'profiles' and indexname = 'profiles_id_uidx'
+
+  if has_legacy_user_id then
+    execute 'select exists (select 1 from public.profiles where user_id is not null and id is distinct from user_id)'
+      into legacy_user_id_mismatch;
+    if legacy_user_id_mismatch then
+      raise exception 'profiles.id conflicts with legacy profiles.user_id values. Resolve the mapping before applying this migration.';
+    end if;
+  end if;
+  if exists (select 1 from public.profiles where id is null) then
+    raise exception 'Cannot secure profiles: existing rows have no id after legacy user_id backfill.';
+  end if;
+
+  if exists (
+    select id from public.profiles
+    group by id
+    having count(*) > 1
   ) then
-    create unique index profiles_id_uidx on public.profiles (id);
+    raise exception 'Cannot secure profiles: duplicate id values exist. Resolve them before rerunning this migration.';
+  end if;
+  alter table public.profiles alter column id set not null;
+
+  if not exists (
+    select 1
+    from pg_catalog.pg_index i
+    where i.indrelid = 'public.profiles'::regclass
+      and i.indisunique
+      and i.indisvalid
+      and i.indpred is null
+      and i.indnkeyatts = 1
+      and i.indkey[0] = (
+        select a.attnum
+        from pg_catalog.pg_attribute a
+        where a.attrelid = 'public.profiles'::regclass
+          and a.attname = 'id'
+          and not a.attisdropped
+      )
+  ) then
+    create unique index if not exists profiles_id_uidx on public.profiles (id);
+  end if;
+  if exists (
+    select 1 from public.profiles p
+    left join auth.users u on u.id = p.id
+    where u.id is null
+  ) then
+    raise exception 'profiles contains IDs without matching auth.users rows.';
   end if;
   if not exists (
     select 1 from pg_constraint
@@ -53,6 +198,7 @@ begin
     alter table public.profiles add constraint profiles_auth_user_fkey
       foreign key (id) references auth.users(id) on delete cascade not valid;
   end if;
+  alter table public.profiles validate constraint profiles_auth_user_fkey;
 end;
 $$;
 
@@ -363,6 +509,9 @@ begin
   if auth.uid() is null then
     raise exception 'Unauthorized' using errcode = '42501';
   end if;
+  if not public.is_platform_admin() then
+    raise exception 'Administrator role required' using errcode = '42501';
+  end if;
   if char_length(coalesce(p_kind, '')) not between 1 and 40
     or char_length(coalesce(p_title, '')) not between 1 and 160
     or char_length(coalesce(p_body, '')) > 2000
@@ -379,8 +528,74 @@ begin
 end;
 $$;
 
-revoke all on function public.notify_platform_admins(text, text, text, text, jsonb) from public, anon;
+revoke all on function public.notify_platform_admins(text, text, text, text, jsonb)
+  from public, anon, authenticated;
 grant execute on function public.notify_platform_admins(text, text, text, text, jsonb) to authenticated;
+
+create or replace function public.notify_support_admins(
+  p_conversation_id uuid,
+  p_message_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor_id uuid := auth.uid();
+  conversation_subject text;
+  inserted_count integer;
+begin
+  if actor_id is null then
+    raise exception 'Unauthorized' using errcode = '42501';
+  end if;
+
+  select c.subject into conversation_subject
+  from public.support_conversations c
+  join public.support_messages m on m.conversation_id = c.id
+  where c.id = p_conversation_id
+    and c.user_id = actor_id
+    and c.status = 'open'
+    and m.id = p_message_id
+    and m.sender_id = actor_id
+    and m.created_at >= pg_catalog.now() - interval '5 minutes';
+
+  if not found then
+    raise exception 'Support message unavailable' using errcode = '42501';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_message_id::text, 0)
+  );
+
+  insert into public.notifications (user_id, kind, title, body, href, metadata)
+  select
+    p.id,
+    'support_message',
+    'Қолдау орталығында жаңа хабарлама',
+    conversation_subject,
+    '/admin?tab=support&conversation=' || p_conversation_id::text,
+    pg_catalog.jsonb_build_object(
+      'conversationId', p_conversation_id,
+      'messageId', p_message_id
+    )
+  from public.profiles p
+  where p.role in ('admin', 'super_admin')
+    and not exists (
+      select 1
+      from public.notifications n
+      where n.user_id = p.id
+        and n.kind = 'support_message'
+        and n.metadata ->> 'messageId' = p_message_id::text
+    );
+
+  get diagnostics inserted_count = row_count;
+  return inserted_count;
+end;
+$$;
+
+revoke all on function public.notify_support_admins(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.notify_support_admins(uuid, uuid) to authenticated;
 
 create or replace function public.sync_profile_from_auth_user()
 returns trigger
@@ -389,34 +604,58 @@ security definer
 set search_path = ''
 as $$
 declare
-  owner_email constant text := 'nurbolatdauren12@gmail.com';
   selected_role text := 'teacher';
+  profile_name text;
+  insert_columns text := 'id, full_name, role, last_activity_at';
+  insert_values text;
+  has_legacy_user_id boolean;
+  has_legacy_email boolean;
+  email_update_clause text := '';
 begin
-  if lower(coalesce(new.email, '')) = owner_email and new.email_confirmed_at is not null then
-    selected_role := 'super_admin';
-  elsif tg_op = 'UPDATE' then
-    if lower(coalesce(old.email, '')) = owner_email or lower(coalesce(new.email, '')) = owner_email then
-      selected_role := 'teacher';
-    else
-      select p.role into selected_role from public.profiles p where p.id = new.id;
-      selected_role := coalesce(selected_role, 'teacher');
-    end if;
+  if tg_op = 'UPDATE' then
+    select p.role into selected_role
+    from public.profiles p
+    where p.id = new.id;
+    selected_role := coalesce(selected_role, 'teacher');
   end if;
 
-  insert into public.profiles (id, full_name, role, last_activity_at)
-  values (
-    new.id,
-    coalesce(nullif(new.raw_user_meta_data ->> 'full_name', ''), ''),
-    selected_role,
-    now()
-  )
-  on conflict (id) do update set
-    role = excluded.role,
-    full_name = case
-      when public.profiles.full_name = '' then excluded.full_name
-      else public.profiles.full_name
-    end,
-    updated_at = now();
+  profile_name := coalesce(nullif(new.raw_user_meta_data ->> 'full_name', ''), '');
+  has_legacy_user_id := exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
+  );
+  has_legacy_email := exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'email'
+  );
+
+  if has_legacy_user_id then
+    insert_columns := insert_columns || ', user_id';
+  end if;
+  if has_legacy_email then
+    insert_columns := insert_columns || ', email';
+    email_update_clause := ', email = excluded.email';
+  end if;
+
+  insert_values := pg_catalog.format('%L, %L, %L, %L', new.id, profile_name, selected_role, pg_catalog.now());
+  if has_legacy_user_id then
+    insert_values := insert_values || pg_catalog.format(', %L', new.id);
+  end if;
+  if has_legacy_email then
+    insert_values := insert_values || pg_catalog.format(', %L', new.email);
+  end if;
+
+  execute pg_catalog.format($query$
+    insert into public.profiles (%s)
+    values (%s)
+    on conflict (id) do update set
+      role = excluded.role,
+      full_name = case
+        when public.profiles.full_name = '' then excluded.full_name
+        else public.profiles.full_name
+      end,
+      updated_at = pg_catalog.now()%s
+  $query$, insert_columns, insert_values, email_update_clause);
 
   return new;
 end;
@@ -429,23 +668,45 @@ create trigger sync_profile_after_auth_user_change
 after insert or update of email, email_confirmed_at on auth.users
 for each row execute function public.sync_profile_from_auth_user();
 
-insert into public.profiles (id, full_name, role, last_activity_at)
-select
-  u.id,
-  coalesce(nullif(u.raw_user_meta_data ->> 'full_name', ''), ''),
-  case
-    when lower(coalesce(u.email, '')) = 'nurbolatdauren12@gmail.com'
-      and u.email_confirmed_at is not null then 'super_admin'
-    else 'teacher'
-  end,
-  now()
-from auth.users u
-on conflict (id) do update set
-  role = case
-    when excluded.role = 'super_admin' then excluded.role
-    else public.profiles.role
-  end,
-  updated_at = now();
+do $$
+declare
+  insert_columns text := 'id, full_name, role, last_activity_at';
+  select_values text := $values$
+    u.id,
+    coalesce(nullif(u.raw_user_meta_data ->> 'full_name', ''), ''),
+    'teacher',
+    pg_catalog.now()
+  $values$;
+  email_update_clause text := '';
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'user_id'
+  ) then
+    insert_columns := insert_columns || ', user_id';
+    select_values := select_values || ', u.id';
+  end if;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'profiles' and column_name = 'email'
+  ) then
+    insert_columns := insert_columns || ', email';
+    select_values := select_values || ', u.email';
+    email_update_clause := ', email = excluded.email';
+  end if;
+
+  execute pg_catalog.format($query$
+    insert into public.profiles (%s)
+    select %s from auth.users u
+    on conflict (id) do update set
+      full_name = case
+        when public.profiles.full_name = '' then excluded.full_name
+        else public.profiles.full_name
+      end,
+      updated_at = pg_catalog.now()%s
+  $query$, insert_columns, select_values, email_update_clause);
+end;
+$$;
 
 alter table public.profiles enable row level security;
 alter table public.user_documents enable row level security;
@@ -457,10 +718,12 @@ alter table public.platform_settings enable row level security;
 
 revoke all on public.profiles, public.user_documents, public.support_conversations,
   public.support_messages, public.notifications, public.activity_logs, public.platform_settings
-  from anon, authenticated;
+  from public, anon, authenticated;
 
 grant select on public.profiles to authenticated;
-grant update (full_name, avatar_path, locale, theme, notification_preferences, updated_at, last_activity_at)
+revoke update (id, full_name, avatar_path, role, locale, theme, notification_preferences,
+  created_at, updated_at, last_activity_at) on public.profiles from public, anon, authenticated;
+grant update (full_name, avatar_path, locale, theme, notification_preferences)
   on public.profiles to authenticated;
 grant select, insert, update, delete on public.user_documents to authenticated;
 grant select, insert, update on public.support_conversations to authenticated;
@@ -595,6 +858,101 @@ create policy user_avatars_owner_delete on storage.objects
   for delete to authenticated using (
     bucket_id = 'user-avatars'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
+  );
+
+drop policy if exists platform_settings_authenticated_select on public.platform_settings;
+drop policy if exists platform_settings_admin_select on public.platform_settings;
+create policy platform_settings_admin_select on public.platform_settings
+  for select to authenticated using ((select public.is_platform_admin()));
+
+drop policy if exists generated_images_private_guard_select on storage.objects;
+create policy generated_images_private_guard_select on storage.objects
+  as restrictive for select to public using (
+    bucket_id <> 'generated-images'
+    or (
+      bucket_id = 'generated-images'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists generated_images_private_guard_insert on storage.objects;
+create policy generated_images_private_guard_insert on storage.objects
+  as restrictive for insert to public with check (
+    bucket_id <> 'generated-images'
+    or (
+      bucket_id = 'generated-images'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists generated_images_private_guard_update on storage.objects;
+create policy generated_images_private_guard_update on storage.objects
+  as restrictive for update to public
+  using (
+    bucket_id <> 'generated-images'
+    or (
+      bucket_id = 'generated-images'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  )
+  with check (
+    bucket_id <> 'generated-images'
+    or (
+      bucket_id = 'generated-images'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists generated_images_private_guard_delete on storage.objects;
+create policy generated_images_private_guard_delete on storage.objects
+  as restrictive for delete to public using (
+    bucket_id <> 'generated-images'
+    or (
+      bucket_id = 'generated-images'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+
+drop policy if exists user_avatars_private_guard_select on storage.objects;
+create policy user_avatars_private_guard_select on storage.objects
+  as restrictive for select to public using (
+    bucket_id <> 'user-avatars'
+    or (
+      bucket_id = 'user-avatars'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists user_avatars_private_guard_insert on storage.objects;
+create policy user_avatars_private_guard_insert on storage.objects
+  as restrictive for insert to public with check (
+    bucket_id <> 'user-avatars'
+    or (
+      bucket_id = 'user-avatars'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists user_avatars_private_guard_update on storage.objects;
+create policy user_avatars_private_guard_update on storage.objects
+  as restrictive for update to public
+  using (
+    bucket_id <> 'user-avatars'
+    or (
+      bucket_id = 'user-avatars'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  )
+  with check (
+    bucket_id <> 'user-avatars'
+    or (
+      bucket_id = 'user-avatars'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
+  );
+drop policy if exists user_avatars_private_guard_delete on storage.objects;
+create policy user_avatars_private_guard_delete on storage.objects
+  as restrictive for delete to public using (
+    bucket_id <> 'user-avatars'
+    or (
+      bucket_id = 'user-avatars'
+      and (storage.foldername(name))[1] = (select auth.uid()::text)
+    )
   );
 
 notify pgrst, 'reload schema';

@@ -272,7 +272,12 @@ function AdminContent() {
       });
       const result: unknown = await response.json();
       if (!response.ok) throw new Error(errorText(result, "Аккаунтты жою мүмкін болмады."));
-      notify("Аккаунт жойылды.");
+      const cleanupIncomplete = result && typeof result === "object" &&
+        "cleanupWarnings" in result && Array.isArray(result.cleanupWarnings) &&
+        result.cleanupWarnings.length > 0;
+      notify(cleanupIncomplete
+        ? "Аккаунт жойылды, бірақ кейбір файлдарды сақтау қоймасынан тазарту аяқталмады."
+        : "Аккаунт жойылды.");
       await loadUsers(userQuery, userPage);
     } catch (error) {
       notify(error instanceof Error ? error.message : "Аккаунтты жою мүмкін болмады.");
