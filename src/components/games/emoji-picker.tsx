@@ -32,7 +32,8 @@ export default function EmojiPicker({ value, onChange }: EmojiPickerProps) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl transition hover:border-[#78866A]"
+        className="flex h-11 w-11 items-center justify-center rounded-[10px] border text-xl transition-colors"
+        style={{ borderColor: "var(--color-border-strong)", background: "var(--color-surface)" }}
         aria-label={text.emojiPicker}
         aria-expanded={open}
       >
@@ -41,17 +42,19 @@ export default function EmojiPicker({ value, onChange }: EmojiPickerProps) {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
-          <div className="app-dropdown absolute left-0 top-12 z-40 grid max-h-56 w-64 grid-cols-8 gap-0.5 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+          <div className="app-dropdown absolute left-0 top-12 z-40 grid max-h-56 w-64 grid-cols-8 gap-0.5 overflow-y-auto rounded-[12px] p-2">
             {EMOJI_OPTIONS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => { onChange(emoji); setOpen(false); }}
-                className={`relative flex h-7 w-7 items-center justify-center rounded-lg text-base transition hover:bg-slate-100 ${value === emoji ? "bg-[#EDF1E9]" : ""}`}
+                className="relative flex h-7 w-7 items-center justify-center rounded-lg text-base transition-colors hover:bg-[var(--color-surface-3)]"
+                style={value === emoji ? { background: "var(--color-accent-soft)" } : undefined}
                 aria-label={emoji}
+                aria-pressed={value === emoji}
               >
                 <span className="game-emoji">{emoji}</span>
-                {value === emoji && <Check size={9} className="absolute bottom-0 right-0 text-[#244B36]" strokeWidth={4} />}
+                {value === emoji && <Check size={9} className="absolute bottom-0 right-0" style={{ color: "var(--color-accent)" }} strokeWidth={4} aria-hidden />}
               </button>
             ))}
           </div>

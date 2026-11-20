@@ -51,11 +51,11 @@ export default function PlaySavedGamePage({ params }: { params: Promise<{ id: st
 
   if (status === "loading") {
     return (
-      <div className="game-field mx-auto max-w-3xl p-6 sm:p-10">
-        <div className="flex flex-col items-center gap-6 py-10">
+      <div className="mx-auto max-w-3xl">
+        <div className="ui-panel flex flex-col items-center gap-6 p-8 sm:p-12" style={{ background: "#EAF1F8" }}>
           <div className="game-skeleton h-32 w-32 rounded-full sm:h-44 sm:w-44" />
           <div className="game-skeleton h-10 w-48" />
-          <p className="text-sm font-semibold text-slate-500" role="status">{text.preparingWords}</p>
+          <p className="text-[14px] font-semibold" style={{ color: "#4A6076" }} role="status">{text.preparingWords}</p>
         </div>
       </div>
     );
@@ -63,22 +63,28 @@ export default function PlaySavedGamePage({ params }: { params: Promise<{ id: st
 
   if (status !== "ready" || !game) {
     return (
-      <div className="game-field game-result-enter mx-auto max-w-xl p-8 text-center sm:p-12">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-sm">
-          <Gamepad2 size={30} />
-        </span>
-        <h1 className="mt-5 text-2xl font-extrabold text-navy">
-          {status === "notfound" ? text.notFound : text.loadError}
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-          {status === "notfound" ? text.notFoundHint : text.loadError}
-        </p>
-        <Link
-          href="/games"
-          className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#244B36] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#1A3928]"
-        >
-          <ArrowLeft size={16} /> {text.backToGames}
-        </Link>
+      <div className="mx-auto max-w-xl">
+        <div className="ui-panel game-result-enter p-8 text-center sm:p-12">
+          <span
+            className="mx-auto flex h-16 w-16 items-center justify-center rounded-[18px]"
+            style={{ background: "var(--color-accent-soft)", color: "var(--color-accent-soft-fg)" }}
+          >
+            <Gamepad2 size={30} aria-hidden />
+          </span>
+          <h1 className="mt-5 text-[24px] font-extrabold tracking-tight" style={{ color: "var(--color-fg)" }}>
+            {status === "notfound" ? text.notFound : text.loadError}
+          </h1>
+          <p className="mt-2 text-[14px] leading-relaxed" style={{ color: "var(--color-fg-muted)" }}>
+            {status === "notfound" ? text.notFoundHint : text.loadError}
+          </p>
+          <Link
+            href="/games"
+            className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-[10px] px-6 text-[14px] font-bold"
+            style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}
+          >
+            <ArrowLeft size={16} aria-hidden /> {text.backToGames}
+          </Link>
+        </div>
       </div>
     );
   }

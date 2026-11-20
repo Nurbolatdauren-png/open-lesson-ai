@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Gamepad2, Play, Sparkles } from "lucide-react";
+import { ArrowRight, Gamepad2, Play, Sparkles } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import { Card, Badge } from "@/components/ui/feedback";
 
 const PREVIEW_LETTERS = [
   { letter: "с", color: "#1E4ED8" },
@@ -18,81 +19,79 @@ export default function GamesHubPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <header className="animate-slide-up">
-        <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E7E0] bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-[1.6px] text-[#244B36]">
-          <Gamepad2 size={13} /> {text.nav}
-        </p>
-        <h1 className="mt-3 text-3xl font-black tracking-tight text-navy sm:text-4xl">{text.hubTitle}</h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-500">{text.hubSubtitle}</p>
+      <header>
+        <Badge tone="accent"><Gamepad2 size={12} aria-hidden /> {text.nav}</Badge>
+        <h1 className="mt-3 text-[28px] font-extrabold tracking-tight sm:text-[34px]" style={{ color: "var(--color-fg)" }}>
+          {text.hubTitle}
+        </h1>
+        <p className="mt-2 max-w-xl text-[14px] leading-6" style={{ color: "var(--color-fg-muted)" }}>{text.hubSubtitle}</p>
       </header>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-2">
-        {/* Карточка: создать игру */}
-        <Link
-          href="/games/create"
-          className="game-card game-hub-create animate-slide-up group flex min-h-[300px] flex-col p-7 [animation-delay:80ms] sm:p-8"
-        >
+      <div className="mt-7 grid gap-4 lg:grid-cols-2">
+        {/* Создать игру */}
+        <Link href="/games/create" className="ui-card ui-card--interactive group flex flex-col p-6 sm:p-7">
           <div className="flex items-start justify-between">
-            <span className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#244B36] p-3 text-white shadow-lg shadow-[#244B36]/20 transition-transform duration-300 group-hover:scale-110">
-              <Sparkles size={24} strokeWidth={1.9} />
+            <span className="flex h-12 w-12 items-center justify-center rounded-[14px]" style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}>
+              <Sparkles size={23} strokeWidth={1.9} aria-hidden />
             </span>
-            <ArrowUpRight size={20} className="text-slate-300 transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-[#244B36]" />
+            <ArrowRight size={18} className="opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "var(--color-accent)" }} aria-hidden />
           </div>
-          <h2 className="mt-6 text-2xl font-extrabold tracking-tight text-navy">{text.createCardTitle}</h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">{text.createCardBody}</p>
+          <h2 className="mt-5 text-[20px] font-extrabold tracking-tight" style={{ color: "var(--color-fg)" }}>{text.createCardTitle}</h2>
+          <p className="mt-2 max-w-sm text-[13px] leading-6" style={{ color: "var(--color-fg-muted)" }}>{text.createCardBody}</p>
 
-          {/* CSS-превью: конструктор слов */}
-          <div className="mt-6 flex flex-1 items-end">
-            <div className="flex w-full items-center gap-2 rounded-2xl border border-[#E4E7E0] bg-white/80 p-3.5">
+          <div className="mt-5 flex flex-1 items-end">
+            <div className="flex w-full items-center gap-2.5 rounded-[12px] border p-3.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
               <span className="game-emoji text-3xl" aria-hidden>🐄</span>
-              <span className="text-lg font-extrabold text-navy">сиыр</span>
+              <span className="text-[17px] font-extrabold" style={{ color: "var(--color-fg)" }}>сиыр</span>
               <span className="ml-auto flex gap-1.5" aria-hidden>
-                {PREVIEW_LETTERS.map((l, i) => (
-                  <span key={i} className="h-5 w-5 rounded-full transition-transform duration-300 group-hover:scale-110" style={{ background: l.color, transitionDelay: `${i * 60}ms` }} />
+                {PREVIEW_LETTERS.map((item, index) => (
+                  <span key={index} className="h-5 w-5 rounded-full" style={{ background: item.color }} />
                 ))}
               </span>
             </div>
           </div>
 
-          <span className="mt-6 inline-flex w-fit items-center gap-2 rounded-xl bg-[#244B36] px-5 py-2.5 text-sm font-bold text-white transition group-hover:bg-[#1A3928]">
+          <span className="mt-5 inline-flex min-h-11 w-fit items-center gap-2 rounded-[10px] px-5 text-[14px] font-bold" style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}>
             {text.createCardCta}
           </span>
         </Link>
 
-        {/* Карточка: готовые игры */}
-        <Link
-          href="/games/ready"
-          className="game-card game-hub-ready animate-slide-up group flex min-h-[300px] flex-col p-7 [animation-delay:160ms] sm:p-8"
-        >
+        {/* Готовые игры */}
+        <Link href="/games/ready" className="ui-card ui-card--interactive group flex flex-col p-6 sm:p-7">
           <div className="flex items-start justify-between">
-            <span className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#1E4ED8] p-3 text-white shadow-lg shadow-blue-600/20 transition-transform duration-300 group-hover:scale-110">
-              <Play size={24} strokeWidth={1.9} />
+            <span className="flex h-12 w-12 items-center justify-center rounded-[14px]" style={{ background: "#1E4ED8", color: "#fff" }}>
+              <Play size={23} strokeWidth={1.9} aria-hidden />
             </span>
-            <ArrowUpRight size={20} className="text-slate-300 transition-all group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-[#1E4ED8]" />
+            <ArrowRight size={18} className="opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#1E4ED8" }} aria-hidden />
           </div>
-          <h2 className="mt-6 text-2xl font-extrabold tracking-tight text-navy">{text.readyCardTitle}</h2>
-          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">{text.readyCardBody}</p>
+          <h2 className="mt-5 text-[20px] font-extrabold tracking-tight" style={{ color: "var(--color-fg)" }}>{text.readyCardTitle}</h2>
+          <p className="mt-2 max-w-sm text-[13px] leading-6" style={{ color: "var(--color-fg-muted)" }}>{text.readyCardBody}</p>
 
-          {/* CSS-превью: игровое поле */}
-          <div className="mt-6 flex flex-1 items-end">
-            <div className="flex w-full flex-col items-center gap-2 rounded-2xl border border-[#CBD8E8] bg-[#EAF1F8]/80 p-4">
-              <span className="game-emoji text-4xl transition-transform duration-300 group-hover:scale-110" aria-hidden>🐄</span>
-              <div className="flex gap-2" aria-hidden>
-                {PREVIEW_LETTERS.map((l, i) => (
-                  <span key={i} className="flex flex-col items-center gap-1">
-                    <span className="text-sm font-extrabold text-navy">{l.letter}</span>
-                    <span className="h-6 w-6 rounded-full transition-transform duration-300 group-hover:scale-110" style={{ background: l.color, transitionDelay: `${i * 60}ms` }} />
+          <div className="mt-5 flex flex-1 items-end">
+            <div className="game-field flex w-full flex-col items-center gap-2.5 p-4" style={{ borderRadius: 12, boxShadow: "none" }}>
+              <span className="game-emoji text-4xl" aria-hidden>🐄</span>
+              <div className="flex gap-2.5" aria-hidden>
+                {PREVIEW_LETTERS.map((item, index) => (
+                  <span key={index} className="flex flex-col items-center gap-1">
+                    <span className="text-[13px] font-extrabold" style={{ color: "#0F2236" }}>{item.letter}</span>
+                    <span className="h-6 w-6 rounded-full" style={{ background: item.color }} />
                   </span>
                 ))}
               </div>
             </div>
           </div>
 
-          <span className="mt-6 inline-flex w-fit items-center gap-2 rounded-xl bg-[#1E4ED8] px-5 py-2.5 text-sm font-bold text-white transition group-hover:bg-[#1a44bd]">
+          <span className="mt-5 inline-flex min-h-11 w-fit items-center gap-2 rounded-[10px] px-5 text-[14px] font-bold" style={{ background: "#1E4ED8", color: "#fff" }}>
             {text.readyCardCta}
           </span>
         </Link>
       </div>
+
+      <Card className="mt-4 p-5">
+        <p className="text-[13px] leading-6" style={{ color: "var(--color-fg-muted)" }}>
+          {translations[locale].games.loginToSaveHint}
+        </p>
+      </Card>
     </div>
   );
 }
