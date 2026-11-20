@@ -321,6 +321,30 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["generated_assets"]["Insert"]>;
         Relationships: [];
       };
+      games: {
+        Row: {
+          id: string;
+          owner_id: string;
+          type: string;
+          title: string;
+          settings: Json;
+          words: Json;
+          is_public: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          type: string;
+          title: string;
+          settings?: Json;
+          words?: Json;
+          is_public?: boolean;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["games"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
