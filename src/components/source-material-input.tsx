@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, LoaderCircle, Upload } from "lucide-react";
+import { FileText, Loader2, Upload } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 
 interface SourceMaterialInputProps {
@@ -17,15 +17,45 @@ export default function SourceMaterialInput({
   sourceName,
   onTextChange,
   onSourceNameChange,
-  label = "Оқу материалы",
+  label,
 }: SourceMaterialInputProps) {
-  const { notify } = useApp();
+  const { notify, locale } = useApp();
+  const isRu = locale === "ru";
   const [loading, setLoading] = useState(false);
+  const [drag, setDrag] = useState(false);
+
+  const t = isRu
+    ? {
+      label: label || "Учебный материал",
+      hint: "Загрузите DOCX/PDF или вставьте текст. Точные данные в плане берутся из этого материала.",
+      upload: "Загрузить DOCX / PDF",
+      reading: "Читаем...",
+      wrongFormat: "Выберите файл в формате DOCX или PDF.",
+      readFailed: "Не удалось прочитать файл.",
+      readOk: "Учебный материал прочитан.",
+      truncated: "Материал прочитан, но часть свыше 50 000 символов сокращена.",
+      readError: "Ошибка при чтении файла.",
+      placeholder: "Вставьте текст из учебника или учебного материала...",
+      chars: "символов",
+    }
+    : {
+      label: label || "Оқу материалы",
+      hint: "DOCX/PDF жүктеңіз немесе мәтінді енгізіңіз. Жоспардағы нақты дерек осы материалдан алынады.",
+      upload: "DOCX / PDF жүктеу",
+      reading: "Оқылып жатыр...",
+      wrongFormat: "DOCX немесе PDF пішіміндегі файлды таңдаңыз.",
+      readFailed: "Файлды оқу мүмкін болмады.",
+      readOk: "Оқу материалы оқылды.",
+      truncated: "Материал оқылды, бірақ 50 000 таңбадан асқан бөлігі қысқартылды.",
+      readError: "Файлды оқу кезінде қате пайда болды.",
+      placeholder: "Оқулықтан немесе оқу материалынан мәтінді осында енгізіңіз...",
+      chars: "таңба",
+    };
 
   async function handleUpload(file: File | undefined) {
     if (!file) return;
     if (!/\.(docx|pdf)$/i.test(file.name)) {
-      notify("DOCX немесе PDF пішіміндегі файлды таңдаңыз.");
+      notify(t.wrongFormat);
       return;
     }
     setLoading(true);
@@ -37,58 +67,69 @@ export default function SourceMaterialInput({
       if (!response.ok || !result || typeof result !== "object" || !("text" in result) || typeof result.text !== "string") {
         const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
           ? result.error
-          : "Файлды оқу мүмкін болмады.";
+          : t.readFailed;
         throw new Error(message);
       }
       onTextChange(result.text);
       onSourceNameChange("name" in result && typeof result.name === "string" ? result.name : file.name);
-      notify("Оқу материалы оқылды.");
-      if ("truncated" in result && result.truncated === true) {
-        notify("Материал оқылды, бірақ 50 000 таңбадан асқан бөлігі қысқартылды.");
-      }
+      notify(t.readOk);
+      if ("truncated" in result && result.truncated === true) notify(t.truncated);
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Файлды оқу кезінде қате пайда болды.");
+      notify(error instanceof Error ? error.message : t.readError);
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+    <div className="space-y-3 rounded-[12px] border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <label htmlFor="source-material" className="block text-sm font-bold text-slate-800">{label}</label>
-          <p className="mt-1 text-xs leading-5 text-slate-500">DOCX/PDF жүктеңіз немесе мәтінді енгізіңіз. Жоспардағы нақты дерек осы материалдан алынады.</p>
+          <p className="ui-label" style={{ marginBottom: 4 }}>{t.label}</p>
+          <p className="text-[12px] leading-5" style={{ color: "var(--color-fg-subtle)" }}>{t.hint}</p>
         </div>
-        <FileText size={18} className="mt-0.5 shrink-0 text-emerald-700" />
+        <FileText size={18} className="mt-0.5 shrink-0" style={{ color: "var(--color-accent)" }} aria-hidden />
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
-          {loading ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
-          {loading ? "Оқылып жатыр..." : "DOCX / PDF жүктеу"}
-          <input
-            id="source-material"
-            type="file"
-            accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            disabled={loading}
-            className="sr-only"
-            onChange={(event) => {
-              void handleUpload(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-        </label>
-        {sourceName && <span className="max-w-full truncate text-xs text-slate-500">{sourceName}</span>}
-      </div>
+
+      <label
+        className="ui-upload"
+        data-drag={drag}
+        onDragOver={(event) => { event.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDrag(false);
+          void handleUpload(event.dataTransfer.files?.[0]);
+        }}
+      >
+        {loading ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <Upload size={20} aria-hidden />}
+        <span className="text-[13px] font-semibold">{loading ? t.reading : t.upload}</span>
+        {sourceName && <span className="max-w-full truncate text-[11px]" style={{ color: "var(--color-fg-subtle)" }}>{sourceName}</span>}
+        <input
+          type="file"
+          accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          disabled={loading}
+          className="sr-only"
+          aria-label={t.upload}
+          onChange={(event) => {
+            void handleUpload(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+      </label>
+
       <textarea
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
         maxLength={50_000}
         rows={5}
-        placeholder="Мұғалім таңдаған оқулықтан немесе оқу материалынан мәтінді осында енгізіңіз..."
-        className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm leading-6 text-slate-700 outline-none placeholder:text-slate-400 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100"
+        placeholder={t.placeholder}
+        aria-label={t.label}
+        className="ui-textarea"
       />
-      <p className="text-right text-[11px] text-slate-400">{text.length.toLocaleString("kk-KZ")} / 50 000 таңба</p>
+      <p className="text-right text-[11px]" style={{ color: "var(--color-fg-subtle)" }}>
+        {text.length.toLocaleString(isRu ? "ru-RU" : "kk-KZ")} / 50 000 {t.chars}
+      </p>
     </div>
   );
 }

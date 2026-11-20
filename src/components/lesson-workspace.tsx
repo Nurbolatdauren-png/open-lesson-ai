@@ -1,13 +1,17 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, Clock3, Save, Sparkles } from "lucide-react";
+import { BookOpen, Clock3, GraduationCap, Save, Sparkles } from "lucide-react";
 import { useApp } from "@/components/app-provider";
+import { translations } from "@/lib/i18n";
 import DocumentViewer from "@/components/document-viewer";
 import SourceMaterialInput from "@/components/source-material-input";
+import GeneratorShell from "@/components/generator-shell";
+import { Button } from "@/components/ui/button";
+import { Input, Select, Textarea } from "@/components/ui/field";
+import { Card, EmptyState, Skeleton, Badge } from "@/components/ui/feedback";
 import {
   lessonFormSchema,
   lessonPlanDocumentSchema,
@@ -24,30 +28,31 @@ type WorkspaceRoute = "planner" | "open-lesson";
 
 export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
   const isOpenLesson = route === "open-lesson";
-  const title = isOpenLesson ? "Ашық сабақ жасау" : "ҚМЖ жасау";
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
   const topicParam = searchParams.get("topic");
   const { projects, hydrated, teacherName, locale, addProject, updateProject, notify } = useApp();
-  const placeholderImageAlt = isOpenLesson
-    ? (locale === "ru" ? "Учитель проводит открытый урок в современном классе" : "Мұғалім заманауи сыныпта ашық сабақ өткізіп жатыр")
-    : (locale === "ru" ? "Рабочее место учителя для планирования урока" : "Сабақ жоспарын дайындап отырған мұғалімнің жұмыс орны");
+  const text = translations[locale];
+  const g = text.generator;
+  const title = isOpenLesson ? g.openLessonTitle : g.plannerTitle;
+  const description = isOpenLesson ? g.openLessonDesc : g.plannerDesc;
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
   const [form, setForm] = useState<Record<string, string>>(() => initialForm(teacherName, isOpenLesson));
   const [document, setDocument] = useState<LessonDocument | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState("");
+  const [stage, setStage] = useState<number | null>(null);
+  const stageTimers = useRef<number[]>([]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (!editId) return;
+    if (!hydrated || !editId) return;
     if (!existing) {
-      notify("Бұл жоба табылмады немесе жойылған.");
+      notify(g.projectNotFound);
       return;
     }
     if (existing.type !== (isOpenLesson ? "Ашық сабақ" : "ҚМЖ")) {
-      notify("Жоба осы жұмыс кеңістігінде ашылмайды.");
+      notify(g.projectNotFound);
       return;
     }
     queueMicrotask(() => {
@@ -59,16 +64,20 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       );
       setSavedId(existing.id);
     });
-  }, [hydrated, editId, existing, isOpenLesson, teacherName, notify]);
+  }, [hydrated, editId, existing, isOpenLesson, teacherName, notify, g.projectNotFound]);
 
-  // Тема из дашборда: /planner?topic=... (производное состояние, без эффекта)
+  // Тема из дашборда: /planner?topic=...
   const [appliedTopic, setAppliedTopic] = useState<string | null>(null);
   if (topicParam && !editId && appliedTopic !== topicParam) {
     setAppliedTopic(topicParam);
     setForm((current) => (current.topic ? current : { ...current, topic: topicParam }));
   }
 
-  const stageMinutes = document?.stages.reduce((sum, stage) => sum + stage.minutes, 0) || 0;
+  useEffect(() => () => {
+    stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+
+  const stageMinutes = document?.stages.reduce((sum, item) => sum + item.minutes, 0) || 0;
   const timeMatches = document !== null && stageMinutes === document.duration;
 
   function changeField(name: string, value: string) {
@@ -79,6 +88,12 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
     event.preventDefault();
     setGenerating(true);
     setGenerationError("");
+    setStage(0);
+    stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+    stageTimers.current = [
+      window.setTimeout(() => setStage(1), 2500),
+      window.setTimeout(() => setStage(2), 8000),
+    ];
     try {
       if (isOpenLesson) openLessonFormSchema.parse(form);
       else lessonFormSchema.parse(form);
@@ -91,26 +106,29 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       if (!response.ok) {
         const message = data && typeof data === "object" && "error" in data && typeof data.error === "string"
           ? data.error
-          : "AI сұрауын орындау мүмкін болмады.";
+          : g.generateFailed;
         throw new Error(message);
       }
       if (!data || typeof data !== "object" || !("document" in data)) {
-        throw new Error("AI жауабы жарамсыз құрылымда қайтарылды.");
+        throw new Error(g.invalidStructure);
       }
       const result = isOpenLesson
         ? openLessonDocumentSchema.parse(data.document)
         : lessonPlanDocumentSchema.parse(data.document);
       setDocument(result);
       setSavedId(editId && existing ? existing.id : null);
-      notify("UstazLab жоспарды дайындады. Өңдеп, жобаңызға сақтаңыз.");
+      notify(g.planReady);
     } catch (error) {
       const message = error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
-        ? error.issues[0]?.message
+        ? (error.issues[0] as { message?: string } | undefined)?.message
         : error instanceof Error ? error.message : null;
-      const errorMessage = typeof message === "string" ? message : "Жоспар құру кезінде қате пайда болды.";
+      const errorMessage = typeof message === "string" ? message : g.generateFailed;
       setGenerationError(errorMessage);
       notify(errorMessage);
     } finally {
+      stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+      stageTimers.current = [];
+      setStage(null);
       setGenerating(false);
     }
   }
@@ -118,29 +136,29 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
   function updateStage(index: number, field: "title" | "teacherAction" | "studentAction" | "assessment" | "resources" | "minutes", value: string) {
     setDocument((current) => current ? {
       ...current,
-      stages: current.stages.map((stage, stageIndex) => stageIndex === index
-        ? { ...stage, [field]: field === "minutes" ? Number(value) : value }
-        : stage),
+      stages: current.stages.map((item, stageIndex) => stageIndex === index
+        ? { ...item, [field]: field === "minutes" ? Number(value) : value }
+        : item),
     } : current);
   }
 
   function save() {
     if (!document) {
-      notify("Алдымен жоспар құрыңыз.");
+      notify(g.createPlanFirst);
       return;
     }
     if (stageMinutes !== document.duration) {
-      notify(`Кезеңдердің уақыты ${stageMinutes} минут. Жалпы ұзақтығы ${document.duration} минут болуы керек.`);
+      notify(`${g.timeMismatch} ${stageMinutes} / ${document.duration}`);
       return;
     }
-    const sections: ProjectSection[] = document.stages.map((stage) => ({
-      title: `${stage.title} (${stage.minutes} мин)`,
-      content: `Мұғалім: ${stage.teacherAction}\nОқушы: ${stage.studentAction}\nБағалау: ${stage.assessment}\nРесурстар: ${stage.resources}`,
+    const sections: ProjectSection[] = document.stages.map((item) => ({
+      title: `${item.title} (${item.minutes} ${g.minutes.toLowerCase()})`,
+      content: `${g.teacherAction}: ${item.teacherAction}\n${g.studentAction}: ${item.studentAction}\n${g.assessment}: ${item.assessment}\n${g.resources}: ${item.resources}`,
     }));
     try {
       if (savedId) {
         if (updateProject(savedId, { title: document.title, subject: document.subject, form: { ...form }, sections, document })) {
-          notify("Өзгерістер жобаға сақталды.");
+          notify(g.projectUpdated);
         }
       } else {
         const saved = addProject({
@@ -152,192 +170,195 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
           document,
         });
         setSavedId(saved.id);
-        notify("Жоспар «Менің жобаларым» бөліміне сақталды.");
+        notify(g.projectSaved);
       }
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Жобаны сақтау мүмкін болмады.");
+      notify(error instanceof Error ? error.message : g.projectSaveFailed);
     }
   }
 
-  function field(name: string, label: string, options?: { type?: string; required?: boolean; placeholder?: string; rows?: number }) {
-    const shared = {
-      required: options?.required !== false,
-      value: form[name] || "",
-      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => changeField(name, event.target.value),
-      placeholder: options?.placeholder || label,
-      className: "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100",
-    };
+  if (!hydrated) {
     return (
-      <label key={name} className="block">
-        <span className="mb-1.5 block text-sm font-semibold text-slate-700">{label}{shared.required && <span className="text-rose-500"> *</span>}</span>
-        {options?.rows
-          ? <textarea {...shared} rows={options.rows} />
-          : <input {...shared} type={options?.type || "text"} />}
-      </label>
+      <div className="mx-auto w-full max-w-[1440px] space-y-5" aria-busy="true">
+        <Skeleton className="h-9 w-64 max-w-full" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.15fr)]">
+          <Skeleton className="h-[520px]" />
+          <Skeleton className="h-[520px]" />
+        </div>
+      </div>
     );
   }
 
-  if (!hydrated) return <div className="dashboard-card p-8 text-sm text-slate-500">Жобалар жүктеліп жатыр...</div>;
+  const isSchool = (form.educationType || "school") === "school";
+  const yearCount = isSchool ? 11 : 4;
+
+  const formPanel = (
+    <Card className="p-5 sm:p-6">
+      <h2 className="text-[16px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{g.lessonData}</h2>
+      <p className="mt-1 text-[12px]" style={{ color: "var(--color-fg-subtle)" }}>{g.lessonDataHint}</p>
+
+      <form onSubmit={generate} className="mt-5 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label={g.fieldSubject} required value={form.subject || ""} onChange={(e) => changeField("subject", e.target.value)} placeholder={g.fieldSubjectPh} />
+          <Select
+            label={g.educationLevel}
+            value={form.educationType || "school"}
+            onChange={(e) => { changeField("educationType", e.target.value); changeField("grade", ""); }}
+          >
+            <option value="school">{g.schoolStudent}</option>
+            <option value="college">{g.collegeStudent}</option>
+            <option value="university">{g.universityStudent}</option>
+          </Select>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label={isSchool ? g.grade : g.course} required value={form.grade || ""} onChange={(e) => changeField("grade", e.target.value)}>
+            <option value="" disabled>{g.choose}</option>
+            {Array.from({ length: yearCount }, (_, index) => String(index + 1)).map((year) => (
+              <option key={year} value={year}>
+                {year} {isSchool ? g.classLabel : g.courseLabel}
+              </option>
+            ))}
+          </Select>
+          <Input label={g.date} type="date" required value={form.date || ""} onChange={(e) => changeField("date", e.target.value)} />
+        </div>
+
+        <Input label={g.fieldTopic} required value={form.topic || ""} onChange={(e) => changeField("topic", e.target.value)} placeholder={g.fieldTopicPh} />
+        {!isOpenLesson && (
+          <Input label={g.section} required value={form.section || ""} onChange={(e) => changeField("section", e.target.value)} />
+        )}
+        <Textarea label={g.learningObjective} required rows={2} value={form.learningObjective || ""} onChange={(e) => changeField("learningObjective", e.target.value)} placeholder={g.fieldGoalPh} />
+        <Textarea label={g.lessonObjective} required rows={2} value={form.lessonObjective || ""} onChange={(e) => changeField("lessonObjective", e.target.value)} />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label={g.duration} type="number" required min={20} max={120} value={form.duration || ""} onChange={(e) => changeField("duration", e.target.value)} />
+          <Input label={g.studentCount} type="number" required min={1} max={60} value={form.studentCount || ""} onChange={(e) => changeField("studentCount", e.target.value)} />
+        </div>
+        <Input label={g.teacherName} required value={form.teacher || ""} onChange={(e) => changeField("teacher", e.target.value)} placeholder={teacherName} />
+
+        {isOpenLesson && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label={g.openLessonFormat} value={form.format || openLessonFormats[1]} onChange={(e) => changeField("format", e.target.value)}>
+              {openLessonFormats.map((format) => <option key={format} value={format}>{format}</option>)}
+            </Select>
+            <Input label={g.technologies} required={false} value={form.technologies || ""} onChange={(e) => changeField("technologies", e.target.value)} />
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label={g.teachingMethods} required={false} value={form.teachingMethods || ""} onChange={(e) => changeField("teachingMethods", e.target.value)} />
+          <Input label={g.assessmentMethods} required={false} value={form.assessmentMethods || ""} onChange={(e) => changeField("assessmentMethods", e.target.value)} />
+          <Input label={g.studentLevel} required={false} value={form.studentLevel || ""} onChange={(e) => changeField("studentLevel", e.target.value)} />
+          <Input label={g.specialNeeds} required={false} value={form.specialNeeds || ""} onChange={(e) => changeField("specialNeeds", e.target.value)} />
+        </div>
+        <Input label={g.resources} required={false} value={form.resources || ""} onChange={(e) => changeField("resources", e.target.value)} />
+
+        <SourceMaterialInput
+          text={form.sourceText || ""}
+          sourceName={form.sourceName || ""}
+          onTextChange={(value) => changeField("sourceText", value)}
+          onSourceNameChange={(value) => changeField("sourceName", value)}
+        />
+
+        <Textarea label={g.comment} required={false} rows={3} value={form.comment || ""} onChange={(e) => changeField("comment", e.target.value)} />
+
+        <Button type="submit" block size="lg" loading={generating} icon={<Sparkles size={17} />}>
+          {generating ? text.common.generating : title}
+        </Button>
+
+        {generationError && (
+          <div className="rounded-[10px] border p-3" style={{ borderColor: "var(--color-danger)", background: "var(--color-danger-soft)" }} role="alert">
+            <p className="text-[13px] font-medium leading-5" style={{ color: "var(--color-danger)" }}>{generationError}</p>
+            <Button type="submit" variant="danger-soft" size="sm" className="mt-2.5">{text.common.retry}</Button>
+          </div>
+        )}
+
+        <p className="text-center text-[11px] leading-5" style={{ color: "var(--color-fg-subtle)" }}>
+          {g.serverNote}{" "}
+          <Link href="/login" className="font-semibold underline" style={{ color: "var(--color-accent)" }}>{g.signIn}</Link>
+        </p>
+      </form>
+    </Card>
+  );
+
+  const resultPanel = generating && !document ? (
+    <Card className="p-5 sm:p-6">
+      <div className="space-y-4">
+        <Skeleton className="h-6 w-2/3" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    </Card>
+  ) : !document ? (
+    <Card>
+      <EmptyState
+        icon={isOpenLesson ? GraduationCap : BookOpen}
+        title={g.planHere}
+        body={g.planHereHint}
+        ornament
+      />
+    </Card>
+  ) : (
+    <div className="space-y-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+        <div className="min-w-0">
+          <Badge tone="accent">{document.documentType} · {g.editable}</Badge>
+          <h2 className="mt-2 text-[16px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{document.title}</h2>
+          <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: timeMatches ? "var(--color-fg-muted)" : "var(--color-danger)" }}>
+            <Clock3 size={13} aria-hidden /> {g.stageMinutes}: {stageMinutes} / {document.duration} {g.minutes.toLowerCase()}
+          </p>
+        </div>
+        <Button onClick={save} icon={<Save size={15} />}>{text.common.save}</Button>
+      </Card>
+
+      <DocumentViewer document={document} />
+
+      <Card className="space-y-4 p-4 sm:p-5">
+        <div>
+          <h3 className="text-[15px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{g.editStages}</h3>
+          <p className="mt-1 text-[12px] leading-5" style={{ color: "var(--color-fg-subtle)" }}>{g.editStagesHint}</p>
+        </div>
+        {document.stages.map((item, index) => (
+          <article key={`${item.title}-${index}`} className="rounded-[12px] border p-3.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <Badge tone="neutral">{item.phase}</Badge>
+              <div className="flex items-center gap-2">
+                <label htmlFor={`stage-minutes-${index}`} className="text-[12px] font-semibold" style={{ color: "var(--color-fg-muted)" }}>{g.minutes}</label>
+                <input
+                  id={`stage-minutes-${index}`}
+                  type="number"
+                  min={0}
+                  max={document.duration}
+                  value={item.minutes}
+                  onChange={(e) => updateStage(index, "minutes", e.target.value)}
+                  className="ui-input"
+                  style={{ width: 76, minHeight: 36, padding: "6px 10px" }}
+                />
+              </div>
+            </div>
+            <Input label={g.stageName} value={item.title} onChange={(e) => updateStage(index, "title", e.target.value)} containerClassName="mb-3" />
+            <div className="grid gap-3 lg:grid-cols-2">
+              <Textarea label={g.teacherAction} rows={3} value={item.teacherAction} onChange={(e) => updateStage(index, "teacherAction", e.target.value)} />
+              <Textarea label={g.studentAction} rows={3} value={item.studentAction} onChange={(e) => updateStage(index, "studentAction", e.target.value)} />
+              <Textarea label={g.assessment} rows={3} value={item.assessment} onChange={(e) => updateStage(index, "assessment", e.target.value)} />
+              <Textarea label={g.resources} rows={3} value={item.resources} onChange={(e) => updateStage(index, "resources", e.target.value)} />
+            </div>
+          </article>
+        ))}
+      </Card>
+    </div>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6 animate-fade-in">
-      <section>
-        <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-          <Sparkles size={14} /> Әдістемелік жоспар құрастыру
-        </div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-navy">{title}</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-          Жоспар UstazLab арқылы сабақ мәліметтері мен қосылған дереккөзге сүйеніп құрылады. Дайын материалды өңдеп, DOCX немесе PDF түрінде сақтаңыз.
-        </p>
-      </section>
-
-      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(350px,0.78fr)_minmax(0,1.22fr)]">
-        <form onSubmit={generate} className="dashboard-card space-y-5 p-5 sm:p-7 no-print">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {field("subject", "Пән", { placeholder: "Мысалы: Қазақстан тарихы" })}
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-slate-700">Білім деңгейі</span>
-              <select
-                value={form.educationType || "school"}
-                onChange={(event) => {
-                  changeField("educationType", event.target.value);
-                  changeField("grade", "");
-                }}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="school">Мектеп оқушысы</option>
-                <option value="college">Колледж студенті</option>
-                <option value="university">Университет студенті</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-slate-700">{form.educationType === "school" ? "Сынып" : "Курс"}</span>
-              <select
-                required
-                value={form.grade || ""}
-                onChange={(event) => changeField("grade", event.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="" disabled>Таңдаңыз</option>
-                {Array.from({ length: form.educationType === "school" ? 11 : 4 }, (_, index) => String(index + 1)).map((year) => (
-                  <option key={year} value={year}>{locale === "ru" ? `${year}-й ${form.educationType === "school" ? "класс" : "курс"}` : form.educationType === "school" ? `${year}-сынып` : `${year}-курс`}</option>
-                ))}
-              </select>
-            </label>
-            {field("topic", "Сабақ тақырыбы")}
-            {field("section", "Бөлім")}
-            {field("learningObjective", "Оқу мақсаты", { rows: 2 })}
-            {field("lessonObjective", "Сабақ мақсаты", { rows: 2 })}
-            {field("teacher", "Педагогтің аты-жөні", { placeholder: teacherName })}
-            {field("date", "Күні", { type: "date" })}
-            {field("duration", "Сабақ ұзақтығы (мин)", { type: "number" })}
-            {field("studentCount", "Оқушы саны", { type: "number" })}
-          </div>
-
-          {isOpenLesson && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Ашық сабақ форматы</span>
-                <select value={form.format || openLessonFormats[1]} onChange={(event) => changeField("format", event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700 focus:border-emerald-500 focus:outline-none">
-                  {openLessonFormats.map((format) => <option key={format}>{format}</option>)}
-                </select>
-              </label>
-              {field("technologies", "Оқыту технологиялары", { placeholder: "Мысалы: зерттеу, кері байланыс" })}
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {field("teachingMethods", "Оқыту әдістері", { required: false, placeholder: "Сұрақ-жауап, жұптық талдау" })}
-            {field("assessmentMethods", "Бағалау әдістері", { required: false, placeholder: "Дескриптор, өзара бағалау" })}
-            {field("studentLevel", "Оқушы деңгейіне бейімдеу", { required: false, placeholder: "Қолдау және күрделендіру" })}
-            {field("specialNeeds", "ЕБҚ бейімдеуі", { required: false, placeholder: "Қажет болған жағдайда" })}
-            {field("resources", "Ресурстар", { required: false, placeholder: "Оқулық, карточка, тақта" })}
-          </div>
-
-          <SourceMaterialInput
-            text={form.sourceText || ""}
-            sourceName={form.sourceName || ""}
-            onTextChange={(value) => changeField("sourceText", value)}
-            onSourceNameChange={(value) => changeField("sourceName", value)}
-          />
-
-          {field("comment", "Қосымша ақпарат", { required: false, rows: 3 })}
-          <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-70">
-            <Sparkles size={17} /> {generating ? "Жоспар құрылып жатыр..." : title}
-          </button>
-          {generationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-5 text-rose-800">{generationError}</p>}
-          <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл жоспар UstazLab арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
-            <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
-          </p>
-        </form>
-
-        <section className="min-w-0 space-y-5">
-          {!document ? (
-            <div className="dashboard-card flex min-h-72 flex-col items-center justify-center p-8 text-center">
-              <div className="relative mb-5 aspect-[16/7] w-full max-w-[520px] overflow-hidden rounded-2xl">
-                <Image
-                  src={isOpenLesson ? "/images/ai-generated/open-classroom.webp" : "/images/ai-generated/qmg-workspace.webp"}
-                  alt={placeholderImageAlt}
-                  fill
-                  sizes="(max-width: 1280px) 100vw, 42vw"
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#17281c]/55 via-transparent to-transparent" />
-                <div className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/60 bg-white/85 text-[#244B36] shadow-lg backdrop-blur-md">
-                  <CalendarDays size={19} />
-                </div>
-              </div>
-              <h2 className="font-bold text-navy">Жоспарыңыз осы жерде ашылады</h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">Пән, оқу мақсаты және сабақ тақырыбын енгізіңіз. Нақты пәндік сұрақтар мен тапсырмалар үшін оқу материалын тіркеңіз.</p>
-            </div>
-          ) : (
-            <>
-              <div className="dashboard-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5 no-print">
-                <div>
-                  <p className="text-xs font-semibold text-emerald-700">{document.documentType} · өңдеуге болады</p>
-                  <h2 className="mt-1 text-base font-bold text-navy">{document.title}</h2>
-                  <p className={`mt-1 inline-flex items-center gap-1 text-xs ${timeMatches ? "text-slate-500" : "text-rose-600"}`}>
-                    <Clock3 size={13} /> Кезеңдер: {stageMinutes} / {document.duration} минут
-                  </p>
-                </div>
-                <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"><Save size={15} /> Сақтау</button>
-              </div>
-              <DocumentViewer document={document} />
-              <section className="dashboard-card space-y-4 p-4 sm:p-5 no-print">
-                <div>
-                  <h3 className="font-bold text-navy">Сабақ кезеңдерін өңдеу</h3>
-                  <p className="mt-1 text-xs text-slate-500">Өңдеген соң PDF/DOCX жүктеу немесе сақтауды басыңыз. Уақыт қосындысы жалпы ұзақтыққа тең болуы керек.</p>
-                </div>
-                {document.stages.map((stage, index) => (
-                  <article key={`${stage.title}-${index}`} className="rounded-xl border border-slate-200 p-3 sm:p-4">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-emerald-800">{stage.phase}</p>
-                      <div className="flex items-center gap-2">
-                        <label htmlFor={`stage-minutes-${index}`} className="text-xs text-slate-500">Минут</label>
-                        <input id={`stage-minutes-${index}`} type="number" min={0} max={document.duration} value={stage.minutes} onChange={(event) => updateStage(index, "minutes", event.target.value)} className="w-16 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
-                      </div>
-                    </div>
-                    <label className="mb-3 block text-sm font-semibold text-slate-700">
-                      Кезең атауы
-                      <input value={stage.title} onChange={(event) => updateStage(index, "title", event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" />
-                    </label>
-                    <div className="grid gap-3 lg:grid-cols-2">
-                      {(["teacherAction", "studentAction", "assessment", "resources"] as const).map((fieldName) => (
-                        <label key={fieldName} className="block text-xs font-semibold text-slate-600">
-                          {{ teacherAction: "Педагогтің әрекеті", studentAction: "Оқушының әрекеті", assessment: "Бағалау", resources: "Ресурстар" }[fieldName]}
-                          <textarea value={stage[fieldName]} onChange={(event) => updateStage(index, fieldName, event.target.value)} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal leading-5 text-slate-700" />
-                        </label>
-                      ))}
-                    </div>
-                  </article>
-                ))}
-              </section>
-            </>
-          )}
-        </section>
-      </div>
-    </div>
+    <GeneratorShell
+      icon={isOpenLesson ? GraduationCap : BookOpen}
+      title={title}
+      description={description}
+      form={formPanel}
+      result={resultPanel}
+      stage={stage}
+      stageLabels={[text.common.stageStructure, text.common.stageText, text.common.stageTable]}
+    />
   );
 }
 
