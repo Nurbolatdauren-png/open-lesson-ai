@@ -24,7 +24,6 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
-import { brand } from "@/config/brand";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -106,13 +105,13 @@ export default function Sidebar({
 
           <div>
             <h1 className="text-[17px] font-extrabold tracking-tight text-navy">
-              {brand.shortName}
+              {text.brand.name}
             </h1>
 
             <div className="flex items-center gap-1">
               <Sparkles size={11} className="text-purple-500" />
               <span className="text-[10px] font-bold uppercase tracking-[2px] text-slate-400">
-                AI PLATFORM
+                {text.sidebar.tagline}
               </span>
             </div>
           </div>
@@ -189,7 +188,7 @@ export default function Sidebar({
             </div>
 
             <h3 className="text-sm font-bold text-[#252923]">
-              {brand.name}
+              {text.brand.name}
             </h3>
 
             <p className="mt-1 text-[11px] leading-relaxed text-[#777D75]">
@@ -203,7 +202,7 @@ export default function Sidebar({
         </div>
 
         <p className="mt-4 text-center text-[10px] text-slate-400">
-          © 2026 {brand.name}
+          © 2026 {text.brand.name}
         </p>
 
       </div>

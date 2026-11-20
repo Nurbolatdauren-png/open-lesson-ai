@@ -2,16 +2,36 @@ import type { Metadata } from "next";
 import "./globals.css";
 import LayoutShell from "@/components/layout-shell";
 import { AppProvider } from "@/components/app-provider";
-import { brand } from "@/config/brand";
+import {
+  BRAND_NAME,
+  BRAND_TAGLINE_KZ,
+  BRAND_DESCRIPTION_KZ,
+  SITE_URL,
+} from "@/config/brand";
 
 export const metadata: Metadata = {
-  title: brand.seoTitle,
-  description: brand.descriptionKk,
+  ...(SITE_URL ? { metadataBase: new URL(SITE_URL) } : {}),
+  title: {
+    default: `${BRAND_NAME} — ${BRAND_TAGLINE_KZ}`,
+    template: `%s | ${BRAND_NAME}`,
+  },
+  description: BRAND_DESCRIPTION_KZ,
+  applicationName: BRAND_NAME,
+  ...(SITE_URL ? { alternates: { canonical: "/" } } : {}),
   openGraph: {
-    title: brand.seoTitle,
-    description: brand.descriptionKk,
-    siteName: brand.name,
+    title: `${BRAND_NAME} — ${BRAND_TAGLINE_KZ}`,
+    description: BRAND_DESCRIPTION_KZ,
+    siteName: BRAND_NAME,
+    locale: "kk_KZ",
+    alternateLocale: ["ru_RU"],
     type: "website",
+    ...(SITE_URL ? { url: SITE_URL } : {}),
+  },
+  twitter: {
+    card: "summary",
+    title: `${BRAND_NAME} — ${BRAND_TAGLINE_KZ}`,
+    description: BRAND_DESCRIPTION_KZ,
+    site: BRAND_NAME,
   },
 };
 

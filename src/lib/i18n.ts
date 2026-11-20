@@ -1,4 +1,11 @@
+import { BRAND_NAME, BRAND_TAGLINE_KZ, BRAND_TAGLINE_RU } from "@/config/brand";
+
 export type Locale = "kk" | "ru";
+
+type BrandTranslation = {
+  name: string;
+  tagline: string;
+};
 
 type GamesTranslation = {
   nav: string;
@@ -117,6 +124,7 @@ type GamesTranslation = {
 };
 
 type TranslationSet = {
+  brand: BrandTranslation;
   language: {
     kazakh: string;
     russian: string;
@@ -141,6 +149,7 @@ type TranslationSet = {
   };
   sidebar: {
     menu: string;
+    tagline: string;
     description: string;
     openAssistant: string;
     closeMenu: string;
@@ -278,6 +287,7 @@ type TranslationSet = {
 
 export const translations: Record<Locale, TranslationSet> = {
   kk: {
+    brand: { name: BRAND_NAME, tagline: BRAND_TAGLINE_KZ },
     language: { kazakh: "Қазақша", russian: "Русский", label: "Тіл" },
     appNav: {
       dashboard: "Басты бет",
@@ -298,6 +308,7 @@ export const translations: Record<Locale, TranslationSet> = {
     },
     sidebar: {
       menu: "МӘЗІР",
+      tagline: "Ақылды құралдар",
       description: "Сабақ материалдарын бір жұмыс кеңістігінде дайындаңыз.",
       openAssistant: "AI көмекшіні ашу",
       closeMenu: "Мәзірді жабу",
@@ -318,7 +329,7 @@ export const translations: Record<Locale, TranslationSet> = {
     },
     auth: {
       modes: {
-        login: { title: "Қош келдіңіз!", subtitle: "OPEN LESSON AI жұмыс кеңістігіне кіріңіз.", button: "Аккаунтқа кіру" },
+        login: { title: "Қош келдіңіз!", subtitle: "UstazLab жұмыс кеңістігіне кіріңіз.", button: "Аккаунтқа кіру" },
         register: { title: "Мұғалім ретінде тіркелу", subtitle: "AI көмегімен ҚМЖ, сабақ жоспарлары және ашық сабақ материалдарын жасаңыз.", button: "Тіркелу" },
         forgot: { title: "Құпиясөзді қалпына келтіру", subtitle: "Электрондық поштаңызға қауіпсіз сілтеме жібереміз.", button: "Сілтеме жіберу" },
         reset: { title: "Жаңа құпиясөз", subtitle: "Аккаунтыңыз үшін жаңа құпиясөз орнатыңыз.", button: "Құпиясөзді сақтау" },
@@ -346,7 +357,7 @@ export const translations: Record<Locale, TranslationSet> = {
       resetSent: "Егер бұл email тіркелген болса, құпиясөзді қалпына келтіру сілтемесі жіберілді.",
       passwordSaved: "Құпиясөз жаңартылды. Жұмыс кеңістігіне өтіп жатырсыз.",
       requestFailed: "Сұрауды орындау мүмкін болмады.",
-      footer: "© 2026 OPEN LESSON AI · Қазақстан мұғалімдеріне арналған",
+      footer: "© 2026 UstazLab · Қазақстан мұғалімдеріне арналған",
     },
     support: {
       badge: "Қолдау орталығы",
@@ -547,10 +558,10 @@ export const translations: Record<Locale, TranslationSet> = {
     projectSupport: {
       back: "Басты бет",
       eyebrow: "Жобаға қолдау",
-      title: "OPEN LESSON AI жобасын қолдаңыз",
+      title: "UstazLab жобасын қолдаңыз",
       intro: "Жоба туралы ақпаратпен танысып, кері байланыс жіберіңіз немесе қолдау тәсілдерін қараңыз.",
       projectTitle: "Жоба туралы",
-      projectBody: "OPEN LESSON AI — Қазақстан мұғалімдеріне сабақ жоспарлары мен оқу материалдарын әзірлеуге арналған AI платформасы.",
+      projectBody: "UstazLab — Қазақстан мұғалімдеріне сабақ жоспарлары мен оқу материалдарын әзірлеуге арналған AI платформасы.",
       developerTitle: "Әзірлеуші туралы",
       developer: ["Dauren Nurbolat", "Almaty Polytechnic College студенті", "1-курс"],
       talk: "Әзірлеушімен сөйлесу",
@@ -564,6 +575,7 @@ export const translations: Record<Locale, TranslationSet> = {
     },
   },
   ru: {
+    brand: { name: BRAND_NAME, tagline: BRAND_TAGLINE_RU },
     language: { kazakh: "Қазақша", russian: "Русский", label: "Язык" },
     appNav: {
       dashboard: "Главная",
@@ -584,6 +596,7 @@ export const translations: Record<Locale, TranslationSet> = {
     },
     sidebar: {
       menu: "МЕНЮ",
+      tagline: "Умные инструменты",
       description: "Создавайте учебные материалы в одном рабочем пространстве.",
       openAssistant: "Открыть AI-помощника",
       closeMenu: "Закрыть меню",
@@ -604,7 +617,7 @@ export const translations: Record<Locale, TranslationSet> = {
     },
     auth: {
       modes: {
-        login: { title: "Добро пожаловать!", subtitle: "Войдите в рабочее пространство OPEN LESSON AI.", button: "Войти в аккаунт" },
+        login: { title: "Добро пожаловать!", subtitle: "Войдите в рабочее пространство UstazLab.", button: "Войти в аккаунт" },
         register: { title: "Регистрация учителя", subtitle: "Создавайте ҚМЖ, планы уроков и материалы для открытых уроков с помощью AI.", button: "Зарегистрироваться" },
         forgot: { title: "Восстановление пароля", subtitle: "Мы отправим безопасную ссылку на вашу электронную почту.", button: "Отправить ссылку" },
         reset: { title: "Новый пароль", subtitle: "Установите новый пароль для аккаунта.", button: "Сохранить пароль" },
@@ -632,7 +645,7 @@ export const translations: Record<Locale, TranslationSet> = {
       resetSent: "Если этот адрес зарегистрирован, на него отправлена ссылка для восстановления пароля.",
       passwordSaved: "Пароль обновлён. Переходим в рабочее пространство.",
       requestFailed: "Не удалось выполнить запрос.",
-      footer: "© 2026 OPEN LESSON AI · Для учителей Казахстана",
+      footer: "© 2026 UstazLab · Для учителей Казахстана",
     },
     support: {
       badge: "Центр поддержки",
@@ -833,10 +846,10 @@ export const translations: Record<Locale, TranslationSet> = {
     projectSupport: {
       back: "Главная",
       eyebrow: "Поддержка проекта",
-      title: "Поддержать проект OPEN LESSON AI",
+      title: "Поддержать проект UstazLab",
       intro: "Узнайте о проекте, отправьте отзыв или посмотрите доступные способы поддержки.",
       projectTitle: "О проекте",
-      projectBody: "OPEN LESSON AI — AI-платформа для учителей Казахстана, помогающая готовить планы уроков и учебные материалы.",
+      projectBody: "UstazLab — AI-платформа для учителей Казахстана, помогающая готовить планы уроков и учебные материалы.",
       developerTitle: "О разработчике",
       developer: ["Dauren Nurbolat", "Студент Almaty Polytechnic College", "1-й курс"],
       talk: "Связаться с разработчиком",
