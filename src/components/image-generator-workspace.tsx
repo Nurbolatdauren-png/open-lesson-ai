@@ -154,7 +154,7 @@ export default function ImageGeneratorWorkspace() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <header className="space-y-2">
-        <p className="text-sm font-bold uppercase tracking-[0.12em] text-[#56704f]">OPEN LESSON AI сурет студиясы</p>
+        <p className="text-sm font-bold uppercase tracking-[0.12em] text-[#56704f]">UstazLab сурет студиясы</p>
         <h1 className="text-3xl font-extrabold tracking-tight text-navy">Оқу суретін жасау</h1>
         <p className="max-w-3xl text-sm leading-6 text-slate-600">
           Сабаққа арналған көрнекілікті сипаттап, стиль мен пішімді таңдаңыз. Дайын сурет жеке Supabase қоймасында сақталады.
@@ -236,7 +236,7 @@ export default function ImageGeneratorWorkspace() {
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#244b36] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#1b3c2a] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Sparkles size={18} />}
-            {busy ? "Сурет жасалып жатыр..." : "OPEN LESSON AI арқылы сурет жасау"}
+            {busy ? "Сурет жасалып жатыр..." : "UstazLab арқылы сурет жасау"}
           </button>
         </form>
 

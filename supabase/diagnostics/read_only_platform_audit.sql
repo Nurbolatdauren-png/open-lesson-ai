@@ -1,4 +1,4 @@
--- Read-only checks for OPEN LESSON AI.
+-- Read-only checks for UstazLab.
 -- Run only in Supabase SQL Editor after confirming the target relation exists.
 -- Every statement in this file is SELECT-only and does not change schema or data.
 

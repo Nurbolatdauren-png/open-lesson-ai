@@ -72,7 +72,7 @@ export default function LandingPage() {
           <figure className="relative aspect-[5/4] overflow-hidden rounded-[28px] border-[6px] border-white bg-[#dce7dc] shadow-[0_35px_90px_rgba(27,58,39,0.18)] sm:rounded-[34px] sm:border-[9px]">
             <Image
               src="/images/ai-generated/open-lesson-hero.webp"
-              alt={locale === "ru" ? "Учительница готовит план урока в OPEN LESSON AI" : "Мұғалім OPEN LESSON AI платформасында сабақ жоспарын дайындап жатыр"}
+              alt={locale === "ru" ? "Учительница готовит план урока в UstazLab" : "Мұғалім UstazLab платформасында сабақ жоспарын дайындап жатыр"}
               width={1376}
               height={768}
               sizes="(max-width: 1024px) 100vw, 48vw"

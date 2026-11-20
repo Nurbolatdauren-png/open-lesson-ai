@@ -16,6 +16,7 @@ import {
 } from "docx";
 import type { LessonPlanDocument, OpenLessonDocument } from "@/lib/education";
 import type { ProjectSection } from "@/lib/projects";
+import { BRAND_NAME } from "@/config/brand";
 
 type LessonDocument = LessonPlanDocument | OpenLessonDocument;
 type PdfCloneDocument = {
@@ -104,7 +105,7 @@ export async function createLessonDocx(document: LessonDocument) {
   const doc = new WordDocument({
     creator: document.teacher,
     title: document.title,
-    description: "OPEN LESSON AI — Қысқа мерзімді жоспар",
+    description: `${BRAND_NAME} — Қысқа мерзімді жоспар`,
     sections: [{
       properties: {
         page: {
@@ -117,7 +118,7 @@ export async function createLessonDocx(document: LessonDocument) {
           children: [new Paragraph({
             alignment: AlignmentType.RIGHT,
             children: [
-              new TextRun({ text: "OPEN LESSON AI · ", font: "Arial", size: 16, color: "68736A" }),
+              new TextRun({ text: `${BRAND_NAME} · `, font: "Arial", size: 16, color: "68736A" }),
               new SimpleField("PAGE"),
             ],
           })],
@@ -167,9 +168,9 @@ export async function createSectionsDocx(title: string, subject: string, section
     ]),
   ];
   return Packer.toBlob(new WordDocument({
-    creator: "OPEN LESSON AI",
+    creator: BRAND_NAME,
     title,
-    description: "OPEN LESSON AI — Оқу материалы",
+    description: `${BRAND_NAME} — Оқу материалы`,
     sections: [{
       properties: {
         page: {

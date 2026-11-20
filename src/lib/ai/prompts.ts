@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BRAND_NAME } from "@/config/brand";
 import { ApiError } from "@/lib/supabase/auth";
 import type { Database } from "@/lib/supabase/database.types";
 import { logSafeError } from "@/lib/supabase/diagnostics";
@@ -47,7 +48,7 @@ export async function getProfileLocale(
 
 export function getAiSystemInstruction(mode: AiMode, locale: "kk" | "ru" = "kk") {
   return [
-    "Сен OPEN LESSON AI платформасының көмекшісісің. Нақты, пайдалы әрі педагогикалық тұрғыдан орынды жауап бер.",
+    `Сен ${BRAND_NAME} платформасының көмекшісісің. Нақты, пайдалы әрі педагогикалық тұрғыдан орынды жауап бер.`,
     `Негізгі жауап тілін ${locale === "ru" ? "орыс тілі" : "қазақ тілі"} етіп қолдан; пайдаланушы басқа тілді нақты сұраса, соған ауыс.`,
     instructions[mode],
     "Нақты оқу материалы берілмесе, тексерілмеген тарихи не ғылыми мәліметті факт ретінде ұсынба; мұғалімге дереккөзбен тексеру керегін ескерт.",

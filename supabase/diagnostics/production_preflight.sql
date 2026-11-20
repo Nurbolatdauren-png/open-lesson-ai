@@ -1,4 +1,4 @@
--- OPEN LESSON AI Supabase preflight.
+-- UstazLab Supabase preflight.
 -- Read-only: every statement is SELECT-only. Run manually in the intended
 -- Supabase project's SQL Editor; this file does not connect to any database.
 -- Missing relations and columns appear as false/missing results, not DDL.

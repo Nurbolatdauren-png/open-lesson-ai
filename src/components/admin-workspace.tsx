@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
+import { BRAND_NAME } from "@/config/brand";
 
 type AdminTab = "overview" | "users" | "support" | "ai" | "system" | "settings";
 type Analytics = {
@@ -111,7 +112,7 @@ function AdminContent() {
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
   const [reply, setReply] = useState("");
-  const [settings, setSettings] = useState<SettingsValue>({ siteName: "OPEN LESSON AI", platformInfo: "" });
+  const [settings, setSettings] = useState<SettingsValue>({ siteName: BRAND_NAME, platformInfo: "" });
   const [connectionMessage, setConnectionMessage] = useState("");
   const [busyAction, setBusyAction] = useState("");
 

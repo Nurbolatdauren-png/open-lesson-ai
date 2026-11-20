@@ -94,7 +94,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         : lessonPlanDocumentSchema.parse(data.document);
       setDocument(result);
       setSavedId(editId && existing ? existing.id : null);
-      notify("OPEN LESSON AI жоспарды дайындады. Өңдеп, жобаңызға сақтаңыз.");
+      notify("UstazLab жоспарды дайындады. Өңдеп, жобаңызға сақтаңыз.");
     } catch (error) {
       const message = error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? error.issues[0]?.message
@@ -179,7 +179,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-navy">{title}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-          Жоспар OPEN LESSON AI арқылы сабақ мәліметтері мен қосылған дереккөзге сүйеніп құрылады. Дайын материалды өңдеп, DOCX немесе PDF түрінде сақтаңыз.
+          Жоспар UstazLab арқылы сабақ мәліметтері мен қосылған дереккөзге сүйеніп құрылады. Дайын материалды өңдеп, DOCX немесе PDF түрінде сақтаңыз.
         </p>
       </section>
 
@@ -259,7 +259,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
           </button>
           {generationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-5 text-rose-800">{generationError}</p>}
           <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл жоспар OPEN LESSON AI арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
+            Бұл жоспар UstazLab арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
             <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
           </p>
         </form>

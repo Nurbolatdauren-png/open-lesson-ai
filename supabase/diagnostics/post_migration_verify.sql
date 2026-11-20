@@ -1,4 +1,4 @@
--- OPEN LESSON AI post-migration verification.
+-- UstazLab post-migration verification.
 -- Read-only: every statement is SELECT-only. Run manually after migrations.
 -- These checks report actual catalog/data state; they do not create test users
 -- or change profiles, roles, policies, grants, or migration history.

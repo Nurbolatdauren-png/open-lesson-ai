@@ -1,4 +1,4 @@
-# OPEN LESSON AI — Supabase and Vercel recovery guide
+# UstazLab — Supabase and Vercel recovery guide
 
 ## What this audit establishes
 

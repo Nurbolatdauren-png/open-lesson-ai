@@ -464,7 +464,7 @@ export default function SettingsPage() {
           </section>
 
           <section className="dashboard-card space-y-4 p-5 sm:p-7">
-            <div className="flex items-center gap-3"><Wifi size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">AI және платформа</h2><p className="text-xs text-slate-400">OPEN LESSON AI · 1.0.0</p></div></div>
+            <div className="flex items-center gap-3"><Wifi size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">AI және платформа</h2><p className="text-xs text-slate-400">UstazLab · 1.0.0</p></div></div>
             <p className="max-w-3xl text-sm leading-6 text-slate-500">AI сұраулары серверден Lareper API-ге жіберіледі. Құпия кілттер браузерге берілмейді. Қолданба деректері мен аккаунт қауіпсіздігі Supabase және Row Level Security арқылы басқарылады.</p>
             <button type="button" onClick={() => void checkAiConnection()} disabled={checkingAi} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">{checkingAi ? <LoaderCircle size={16} className="animate-spin" /> : <Wifi size={16} />}{checkingAi ? "API тексеріліп жатыр..." : "Lareper API-ді тексеру"}</button>
             {aiCheckMessage && <p role="status" className="text-sm leading-6 text-slate-600">{aiCheckMessage}</p>}

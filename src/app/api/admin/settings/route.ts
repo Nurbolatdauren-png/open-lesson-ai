@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Json } from "@/lib/supabase/database.types";
 import { ApiError, errorResponse, requireRole } from "@/lib/supabase/auth";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { BRAND_NAME } from "@/config/brand";
 
 const settingsSchema = z.object({
   siteName: z.string().trim().min(2).max(80),
@@ -22,10 +23,10 @@ export async function GET() {
     const value = data?.value;
     const settings = value && typeof value === "object" && !Array.isArray(value)
       ? {
-          siteName: "siteName" in value && typeof value.siteName === "string" ? value.siteName : "OPEN LESSON AI",
+          siteName: "siteName" in value && typeof value.siteName === "string" ? value.siteName : BRAND_NAME,
           platformInfo: "platformInfo" in value && typeof value.platformInfo === "string" ? value.platformInfo : "Қазақстан мұғалімдеріне арналған AI білім беру платформасы.",
         }
-      : { siteName: "OPEN LESSON AI", platformInfo: "Қазақстан мұғалімдеріне арналған AI білім беру платформасы." };
+      : { siteName: BRAND_NAME, platformInfo: "Қазақстан мұғалімдеріне арналған AI білім беру платформасы." };
     return Response.json({ settings, updatedAt: data?.updated_at || null, role });
   } catch (error) {
     return errorResponse(error);

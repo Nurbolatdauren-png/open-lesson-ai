@@ -191,7 +191,7 @@ export default function QuestionsWorkspace() {
       setQuestions(generated);
       setSavedId(editId && existing ? existing.id : null);
       setSession(null);
-      notify(`${generated.length} сұрақ OPEN LESSON AI көмегімен және дереккөз дәлелімен құрылды.`);
+      notify(`${generated.length} сұрақ UstazLab көмегімен және дереккөз дәлелімен құрылды.`);
     } catch (error) {
       if (error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)) {
         notify(typeof error.issues[0]?.message === "string" ? error.issues[0].message : "Форма деректерін тексеріңіз.");

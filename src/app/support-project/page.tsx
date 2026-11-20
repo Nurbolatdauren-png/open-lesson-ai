@@ -6,6 +6,7 @@ import { ArrowLeft, ExternalLink, HeartHandshake, MessageCircle, Share2, UserRou
 import LanguageSwitcher from "@/components/language-switcher";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import { BRAND_NAME } from "@/config/brand";
 
 function getKaspiUrl() {
   const value = process.env.NEXT_PUBLIC_KASPI_DONATE_URL?.trim();
@@ -26,7 +27,7 @@ export default function SupportProjectPage() {
   const kaspiUrl = getKaspiUrl();
 
   async function shareSite() {
-    const shareData = { title: "OPEN LESSON AI", url: window.location.origin };
+    const shareData = { title: BRAND_NAME, url: window.location.origin };
     if (navigator.share) {
       try {
         await navigator.share(shareData);
@@ -94,7 +95,7 @@ export default function SupportProjectPage() {
             <Link href="/support?compose=feedback" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#dce5dc] px-4 text-sm font-bold text-slate-700 transition hover:bg-[#f5f8f4]"><MessageCircle size={16} />{text.feedback}</Link>
           </div>
         </section>
-        <footer className="py-8 text-center text-xs text-slate-400">OPEN LESSON AI</footer>
+        <footer className="py-8 text-center text-xs text-slate-400">{BRAND_NAME}</footer>
       </div>
     </main>
   );
