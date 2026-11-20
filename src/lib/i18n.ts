@@ -207,6 +207,105 @@ type TranslationSet = {
     goDashboard: string;
     goHome: string;
   };
+  generator: {
+    lessonData: string;
+    lessonDataHint: string;
+    requiredHint: string;
+    resultHere: string;
+    resultHereHint: string;
+    editable: string;
+    keepSaved: string;
+    materialReady: string;
+    generateFailed: string;
+    invalidStructure: string;
+    emptyResult: string;
+    saveFirst: string;
+    projectSaved: string;
+    projectUpdated: string;
+    projectSaveFailed: string;
+    projectNotFound: string;
+    copied: string;
+    docxReady: string;
+    docxFailed: string;
+    pdfReady: string;
+    pdfFailed: string;
+    pptxReady: string;
+    pptxFailed: string;
+    pdfViewMissing: string;
+    serverNote: string;
+    signIn: string;
+    fieldSubject: string;
+    fieldSubjectPh: string;
+    fieldGrade: string;
+    fieldGradePh: string;
+    fieldTopic: string;
+    fieldTopicPh: string;
+    fieldGoal: string;
+    fieldGoalPh: string;
+    fieldSlideCount: string;
+    fieldTaskCount: string;
+    fieldQuizCount: string;
+    fieldStyle: string;
+    fieldDifficulty: string;
+    styleModern: string;
+    styleScience: string;
+    styleKids: string;
+    styleClassic: string;
+    diffEasy: string;
+    diffMedium: string;
+    diffHard: string;
+    slideLabel: string;
+    questionLabel: string;
+    taskLabel: string;
+    sectionContent: string;
+    presentationTitle: string;
+    presentationDesc: string;
+    tasksTitle: string;
+    tasksDesc: string;
+    quizTitle: string;
+    quizDesc: string;
+    plannerTitle: string;
+    plannerDesc: string;
+    openLessonTitle: string;
+    openLessonDesc: string;
+    stageMinutes: string;
+    editStages: string;
+    editStagesHint: string;
+    stageName: string;
+    minutes: string;
+    teacherAction: string;
+    studentAction: string;
+    assessment: string;
+    resources: string;
+    planReady: string;
+    planHere: string;
+    planHereHint: string;
+    timeMismatch: string;
+    createPlanFirst: string;
+    educationLevel: string;
+    schoolStudent: string;
+    collegeStudent: string;
+    universityStudent: string;
+    grade: string;
+    course: string;
+    choose: string;
+    section: string;
+    learningObjective: string;
+    lessonObjective: string;
+    teacherName: string;
+    date: string;
+    duration: string;
+    studentCount: string;
+    openLessonFormat: string;
+    technologies: string;
+    teachingMethods: string;
+    assessmentMethods: string;
+    studentLevel: string;
+    specialNeeds: string;
+    comment: string;
+    classLabel: string;
+    courseLabel: string;
+  };
   dashboard: {
     greeting: string;
     subtitle: string;
@@ -446,6 +545,105 @@ export const translations: Record<Locale, TranslationSet> = {
       notFoundBody: "Сілтеме ескірген немесе бет жылжытылған. Басты беттен жалғастырыңыз.",
       goDashboard: "Жұмыс кеңістігіне",
       goHome: "Басты бетке",
+    },
+    generator: {
+      lessonData: "Сабақ мәліметтері",
+      lessonDataHint: "Міндетті өрістерді толтырып, нәтиже жасаңыз.",
+      requiredHint: "Міндетті өріс",
+      resultHere: "Нәтиже осы жерде ашылады",
+      resultHereHint: "Форманы толтырып, батырманы басыңыз. Дайын материалды өңдеп, сақтай аласыз.",
+      editable: "Өңдеуге болады",
+      keepSaved: "Өзгерістерді жоғалтпау үшін сақтаңыз.",
+      materialReady: "Материал дайын. Қажет болса, өңдеп сақтаңыз.",
+      generateFailed: "Материал жасау мүмкін болмады.",
+      invalidStructure: "Жауап жарамсыз құрылымда қайтарылды.",
+      emptyResult: "Нәтиже құрастырылмады.",
+      saveFirst: "Алдымен материалды жасаңыз.",
+      projectSaved: "Жоба «Менің жобаларым» бөліміне сақталды.",
+      projectUpdated: "Өзгерістер жобаға сақталды.",
+      projectSaveFailed: "Жобаны сақтау мүмкін болмады.",
+      projectNotFound: "Бұл жоба табылмады немесе жойылған.",
+      copied: "Материал алмасу буферіне көшірілді.",
+      docxReady: "DOCX құжаты жүктелді.",
+      docxFailed: "DOCX құжатын жасау мүмкін болмады.",
+      pdfReady: "PDF құжаты жүктелді.",
+      pdfFailed: "PDF жасау мүмкін болмады. Басып шығару терезесі арқылы сақтап көріңіз.",
+      pptxReady: "PPTX презентациясы жүктелді.",
+      pptxFailed: "PPTX презентациясын жасау мүмкін болмады.",
+      pdfViewMissing: "PDF жасауға арналған құжат көрінісі табылмады.",
+      serverNote: "Материал серверде жасалады. API кілті браузерге берілмейді.",
+      signIn: "Аккаунтқа кіру",
+      fieldSubject: "Пән",
+      fieldSubjectPh: "Мысалы: Қазақстан тарихы",
+      fieldGrade: "Сынып",
+      fieldGradePh: "7",
+      fieldTopic: "Тақырып",
+      fieldTopicPh: "Сабақ тақырыбын жазыңыз",
+      fieldGoal: "Оқу мақсаты",
+      fieldGoalPh: "Оқу мақсатын енгізіңіз",
+      fieldSlideCount: "Слайд саны",
+      fieldTaskCount: "Тапсырма саны",
+      fieldQuizCount: "Сұрақ саны",
+      fieldStyle: "Стиль",
+      fieldDifficulty: "Қиындық деңгейі",
+      styleModern: "Заманауи минимализм",
+      styleScience: "Ғылыми",
+      styleKids: "Жарқын әрі балаларға арналған",
+      styleClassic: "Классикалық",
+      diffEasy: "Жеңіл",
+      diffMedium: "Орташа",
+      diffHard: "Күрделі",
+      slideLabel: "Слайд",
+      questionLabel: "Сұрақ",
+      taskLabel: "Тапсырма",
+      sectionContent: "мазмұны",
+      presentationTitle: "Презентация жасау",
+      presentationDesc: "Әр слайдқа тақырып, қысқа мазмұн және визуал идея дайындаңыз.",
+      tasksTitle: "Тапсырма құрастыру",
+      tasksDesc: "Әртүрлі форматтағы тапсырмаларды дұрыс жауап және түсіндірмесімен жасаңыз.",
+      quizTitle: "Тест жасау",
+      quizDesc: "Жауап кілті мен түсіндірмесі бар бағалау тестін әзірлеңіз.",
+      plannerTitle: "ҚМЖ жасау",
+      plannerDesc: "Сабақ мақсаты мен оқу мақсатына сай қысқа мерзімді жоспар құрастырыңыз.",
+      openLessonTitle: "Ашық сабақ жасау",
+      openLessonDesc: "Интерактивті ашық сабақ сценарийін кезеңдер мен таймингпен жасаңыз.",
+      stageMinutes: "Кезеңдер",
+      editStages: "Сабақ кезеңдерін өңдеу",
+      editStagesHint: "Өңдеген соң жүктеу немесе сақтауды басыңыз. Уақыт қосындысы жалпы ұзақтыққа тең болуы керек.",
+      stageName: "Кезең атауы",
+      minutes: "Минут",
+      teacherAction: "Педагогтің әрекеті",
+      studentAction: "Оқушының әрекеті",
+      assessment: "Бағалау",
+      resources: "Ресурстар",
+      planReady: "Жоспар дайын. Өңдеп, жобаңызға сақтаңыз.",
+      planHere: "Жоспарыңыз осы жерде ашылады",
+      planHereHint: "Пән, оқу мақсаты және тақырыпты енгізіңіз. Нақты сұрақтар үшін оқу материалын тіркеңіз.",
+      timeMismatch: "Кезеңдер уақыты жалпы ұзақтыққа тең болуы керек.",
+      createPlanFirst: "Алдымен жоспар құрыңыз.",
+      educationLevel: "Білім деңгейі",
+      schoolStudent: "Мектеп оқушысы",
+      collegeStudent: "Колледж студенті",
+      universityStudent: "Университет студенті",
+      grade: "Сынып",
+      course: "Курс",
+      choose: "Таңдаңыз",
+      section: "Бөлім",
+      learningObjective: "Оқу мақсаты",
+      lessonObjective: "Сабақ мақсаты",
+      teacherName: "Педагогтің аты-жөні",
+      date: "Күні",
+      duration: "Сабақ ұзақтығы (мин)",
+      studentCount: "Оқушы саны",
+      openLessonFormat: "Ашық сабақ форматы",
+      technologies: "Оқыту технологиялары",
+      teachingMethods: "Оқыту әдістері",
+      assessmentMethods: "Бағалау әдістері",
+      studentLevel: "Оқушы деңгейіне бейімдеу",
+      specialNeeds: "ЕБҚ бейімдеуі",
+      comment: "Қосымша ақпарат",
+      classLabel: "сынып",
+      courseLabel: "курс",
     },
     dashboard: {
       greeting: "Бүгін не дайындаймыз?",
@@ -815,6 +1013,105 @@ export const translations: Record<Locale, TranslationSet> = {
       notFoundBody: "Ссылка устарела или страница перемещена. Продолжите с главной.",
       goDashboard: "В рабочее пространство",
       goHome: "На главную",
+    },
+    generator: {
+      lessonData: "Данные урока",
+      lessonDataHint: "Заполните обязательные поля и создайте результат.",
+      requiredHint: "Обязательное поле",
+      resultHere: "Результат появится здесь",
+      resultHereHint: "Заполните форму и нажмите кнопку. Готовый материал можно отредактировать и сохранить.",
+      editable: "Можно редактировать",
+      keepSaved: "Сохраните, чтобы не потерять изменения.",
+      materialReady: "Материал готов. При необходимости отредактируйте и сохраните.",
+      generateFailed: "Не удалось создать материал.",
+      invalidStructure: "Ответ возвращён в некорректной структуре.",
+      emptyResult: "Результат не создан.",
+      saveFirst: "Сначала создайте материал.",
+      projectSaved: "Проект сохранён в «Мои проекты».",
+      projectUpdated: "Изменения сохранены в проекте.",
+      projectSaveFailed: "Не удалось сохранить проект.",
+      projectNotFound: "Этот проект не найден или удалён.",
+      copied: "Материал скопирован в буфер обмена.",
+      docxReady: "Документ DOCX загружен.",
+      docxFailed: "Не удалось создать документ DOCX.",
+      pdfReady: "Документ PDF загружен.",
+      pdfFailed: "Не удалось создать PDF. Попробуйте сохранить через окно печати.",
+      pptxReady: "Презентация PPTX загружена.",
+      pptxFailed: "Не удалось создать презентацию PPTX.",
+      pdfViewMissing: "Не найдено представление документа для PDF.",
+      serverNote: "Материал создаётся на сервере. API-ключ не передаётся в браузер.",
+      signIn: "Войти в аккаунт",
+      fieldSubject: "Предмет",
+      fieldSubjectPh: "Например: История Казахстана",
+      fieldGrade: "Класс",
+      fieldGradePh: "7",
+      fieldTopic: "Тема",
+      fieldTopicPh: "Напишите тему урока",
+      fieldGoal: "Цель обучения",
+      fieldGoalPh: "Введите цель обучения",
+      fieldSlideCount: "Количество слайдов",
+      fieldTaskCount: "Количество заданий",
+      fieldQuizCount: "Количество вопросов",
+      fieldStyle: "Стиль",
+      fieldDifficulty: "Уровень сложности",
+      styleModern: "Современный минимализм",
+      styleScience: "Научный",
+      styleKids: "Яркий, для детей",
+      styleClassic: "Классический",
+      diffEasy: "Лёгкий",
+      diffMedium: "Средний",
+      diffHard: "Сложный",
+      slideLabel: "Слайд",
+      questionLabel: "Вопрос",
+      taskLabel: "Задание",
+      sectionContent: "содержание",
+      presentationTitle: "Создать презентацию",
+      presentationDesc: "Подготовьте заголовок, краткое содержание и визуальную идею для каждого слайда.",
+      tasksTitle: "Составить задания",
+      tasksDesc: "Создайте задания разных форматов с правильным ответом и пояснением.",
+      quizTitle: "Создать тест",
+      quizDesc: "Подготовьте тест с ключом ответов и пояснениями.",
+      plannerTitle: "Создать КСП",
+      plannerDesc: "Составьте краткосрочный план по цели урока и цели обучения.",
+      openLessonTitle: "Создать открытый урок",
+      openLessonDesc: "Создайте сценарий интерактивного открытого урока с этапами и таймингом.",
+      stageMinutes: "Этапы",
+      editStages: "Редактирование этапов урока",
+      editStagesHint: "После правок нажмите загрузку или сохранение. Сумма минут должна равняться общей длительности.",
+      stageName: "Название этапа",
+      minutes: "Минут",
+      teacherAction: "Действия педагога",
+      studentAction: "Действия ученика",
+      assessment: "Оценивание",
+      resources: "Ресурсы",
+      planReady: "План готов. Отредактируйте и сохраните в проект.",
+      planHere: "Ваш план откроется здесь",
+      planHereHint: "Введите предмет, цель обучения и тему. Для точных вопросов прикрепите учебный материал.",
+      timeMismatch: "Сумма минут этапов должна равняться общей длительности.",
+      createPlanFirst: "Сначала создайте план.",
+      educationLevel: "Уровень образования",
+      schoolStudent: "Школьник",
+      collegeStudent: "Студент колледжа",
+      universityStudent: "Студент вуза",
+      grade: "Класс",
+      course: "Курс",
+      choose: "Выберите",
+      section: "Раздел",
+      learningObjective: "Цель обучения",
+      lessonObjective: "Цель урока",
+      teacherName: "ФИО педагога",
+      date: "Дата",
+      duration: "Длительность урока (мин)",
+      studentCount: "Количество учеников",
+      openLessonFormat: "Формат открытого урока",
+      technologies: "Технологии обучения",
+      teachingMethods: "Методы обучения",
+      assessmentMethods: "Методы оценивания",
+      studentLevel: "Адаптация под уровень ученика",
+      specialNeeds: "Адаптация ООП",
+      comment: "Дополнительная информация",
+      classLabel: "класс",
+      courseLabel: "курс",
     },
     dashboard: {
       greeting: "Что подготовим сегодня?",
