@@ -3,128 +3,201 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Clipboard, Download, FileDown, FileText, LoaderCircle, Presentation, Printer, Save, Sparkles } from "lucide-react";
+import {
+  ClipboardCheck,
+  Copy,
+  Download,
+  FileDown,
+  FileText,
+  ListChecks,
+  Presentation,
+  Printer,
+  Save,
+  Sparkles,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { generatorConfigs } from "@/lib/generators";
+import { translations } from "@/lib/i18n";
 import { createSectionsDocx, preparePdfClone, saveBlob } from "@/lib/document-export";
-import type { ProjectSection } from "@/lib/projects";
+import type { ProjectSection, ProjectType } from "@/lib/projects";
+import GeneratorShell from "@/components/generator-shell";
+import { Button, IconButton } from "@/components/ui/button";
+import { Input, Select, Textarea } from "@/components/ui/field";
+import { Card, EmptyState, Skeleton, Badge } from "@/components/ui/feedback";
+
+type Route = "presentation" | "tasks" | "quiz";
+
+const ICONS: Record<Route, LucideIcon> = {
+  presentation: Presentation,
+  tasks: ListChecks,
+  quiz: ClipboardCheck,
+};
+
+const TYPES: Record<Route, ProjectType> = {
+  presentation: "Презентация",
+  tasks: "Тапсырма",
+  quiz: "Тест",
+};
+
+const COUNT_LIMITS: Record<Route, { min: number; max: number; fallback: number }> = {
+  presentation: { min: 3, max: 20, fallback: 8 },
+  tasks: { min: 1, max: 12, fallback: 6 },
+  quiz: { min: 3, max: 20, fallback: 8 },
+};
+
+function isProjectSection(value: unknown): value is ProjectSection {
+  if (!value || typeof value !== "object") return false;
+  return "title" in value && typeof value.title === "string" && value.title.trim().length > 0 &&
+    "content" in value && typeof value.content === "string" && value.content.trim().length > 0;
+}
+
+function safeFilename(title: string) {
+  return title.replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-").trim() || "ustazlab";
+}
 
 export default function GeneratorPage({ route }: { route: string }) {
-  const config = generatorConfigs[route];
-  const { projects, hydrated, addProject, updateProject, notify } = useApp();
+  const typedRoute = (route as Route) in ICONS ? (route as Route) : "presentation";
+  const { projects, hydrated, addProject, updateProject, notify, locale } = useApp();
+  const text = translations[locale];
+  const g = text.generator;
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
+  const topicParam = searchParams.get("topic");
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
+
   const [form, setForm] = useState<Record<string, string>>({});
   const [sections, setSections] = useState<ProjectSection[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [stage, setStage] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
   const pdfRef = useRef<HTMLDivElement>(null);
+  const stageTimers = useRef<number[]>([]);
 
+  const limits = COUNT_LIMITS[typedRoute];
+  const isPresentation = typedRoute === "presentation";
+  const title = isPresentation ? g.presentationTitle : typedRoute === "tasks" ? g.tasksTitle : g.quizTitle;
+  const description = isPresentation ? g.presentationDesc : typedRoute === "tasks" ? g.tasksDesc : g.quizDesc;
+
+  // Загрузка существующего проекта
   useEffect(() => {
-    if (!hydrated) return;
-    if (!editId) return;
+    if (!hydrated || !editId) return;
     queueMicrotask(() => {
       if (existing) {
         setForm(existing.form);
         setSections(existing.sections.map((section) => ({ ...section })));
         setSavedId(existing.id);
-      } else notify("Бұл жоба табылмады немесе жойылған.");
+      } else {
+        notify(g.projectNotFound);
+      }
     });
-  }, [hydrated, editId, existing, notify]);
+  }, [hydrated, editId, existing, notify, g.projectNotFound]);
 
-  if (!config) return null;
+  // Тема из дашборда
+  const [appliedTopic, setAppliedTopic] = useState<string | null>(null);
+  if (topicParam && !editId && appliedTopic !== topicParam) {
+    setAppliedTopic(topicParam);
+    setForm((current) => (current.topic ? current : { ...current, topic: topicParam }));
+  }
 
-  const subject = form.subject?.trim() || "Жаңа жоба";
-  const topic = form.topic?.trim() || config.title;
+  useEffect(() => () => {
+    stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+
+  const subject = form.subject?.trim() || (locale === "ru" ? "Новый проект" : "Жаңа жоба");
+  const topic = form.topic?.trim() || title;
   const projectTitle = `${subject} — ${topic}`;
-  const isPlanner = route === "planner";
+
+  function setField(name: string, value: string) {
+    setForm((current) => ({ ...current, [name]: value }));
+  }
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setGenerating(true);
+    setError("");
+    setStage(0);
+    stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+    stageTimers.current = [
+      window.setTimeout(() => setStage(1), 2200),
+      window.setTimeout(() => setStage(2), 6000),
+    ];
     try {
       const response = await fetch("/api/ai/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: route, form }),
+        body: JSON.stringify({ type: typedRoute, form }),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
         const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
           ? result.error
-          : "AI сұрауын орындау мүмкін болмады.";
+          : g.generateFailed;
         throw new Error(message);
       }
-      if (
-        !result ||
-        typeof result !== "object" ||
-        !("sections" in result) ||
-        !Array.isArray(result.sections) ||
-        !result.sections.every((section) =>
-          section &&
-          typeof section === "object" &&
-          "title" in section &&
-          typeof section.title === "string" &&
-          "content" in section &&
-          typeof section.content === "string",
-        )
-      ) {
-        throw new Error("AI жауабы жарамсыз құрылымда қайтарылды.");
+      if (!result || typeof result !== "object" || !("sections" in result) || !Array.isArray(result.sections)) {
+        throw new Error(g.invalidStructure);
       }
       const generated = result.sections.filter(isProjectSection);
-      if (generated.length !== result.sections.length) throw new Error("AI нәтижесінің бір бөлігі жарамсыз.");
-      if (!generated.length) throw new Error("Нәтиже құрастырылмады.");
+      if (!generated.length) throw new Error(g.emptyResult);
       setSections(generated);
       setSavedId(null);
-      notify("UstazLab материалды дайындады. Қажет болса, өңдеп сақтаңыз.");
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Материал жасау кезінде қате пайда болды.");
+      notify(g.materialReady);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : g.generateFailed;
+      setError(message);
+      notify(message);
     } finally {
+      stageTimers.current.forEach((timer) => window.clearTimeout(timer));
+      stageTimers.current = [];
+      setStage(null);
       setGenerating(false);
     }
   }
 
-  function isProjectSection(value: unknown): value is ProjectSection {
-    if (!value || typeof value !== "object") return false;
-    return "title" in value &&
-      typeof value.title === "string" &&
-      value.title.trim().length > 0 &&
-      "content" in value &&
-      typeof value.content === "string" &&
-      value.content.trim().length > 0;
-  }
-
   function handleSave() {
     if (!sections.length) {
-      notify("Алдымен материалды жасаңыз.");
+      notify(g.saveFirst);
       return;
     }
     if (savedId) {
-      if (updateProject(savedId, { title: projectTitle, subject, form: { ...form }, sections })) notify("Өзгерістер жобаға сақталды.");
-    } else {
-      try {
-        const saved = addProject({ title: projectTitle, subject, type: config.type, form: { ...form }, sections });
-        setSavedId(saved.id);
-        notify("Жоба «Менің жобаларым» бөліміне сақталды.");
-      } catch {
-        notify("Жобаны сақтау мүмкін болмады. Браузер жадын тексеріңіз.");
-      }
+      if (updateProject(savedId, { title: projectTitle, subject, form: { ...form }, sections })) notify(g.projectUpdated);
+      return;
+    }
+    try {
+      const saved = addProject({ title: projectTitle, subject, type: TYPES[typedRoute], form: { ...form }, sections });
+      setSavedId(saved.id);
+      notify(g.projectSaved);
+    } catch {
+      notify(g.projectSaveFailed);
     }
   }
 
   async function handleCopy() {
+    const value = `${projectTitle}\n\n${sections.map((section) => `${section.title}\n${section.content}`).join("\n\n")}`;
     try {
-      await navigator.clipboard.writeText(`${projectTitle}\n\n${sections.map((section) => `${section.title}\n${section.content}`).join("\n\n")}`);
-      notify("Материал алмасу буферіне көшірілді.");
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        if (!ok) throw new Error("copy-failed");
+      }
+      notify(g.copied);
     } catch {
-      notify("Көшіру мүмкін болмады. Браузердің алмасу буферіне рұқсатын тексеріңіз.");
+      notify(text.common.copyFailed);
     }
   }
 
   function updateSection(index: number, content: string) {
-    setSections((current) => current.map((section, sectionIndex) => (sectionIndex === index ? { ...section, content } : section)));
+    setSections((current) => current.map((section, i) => (i === index ? { ...section, content } : section)));
   }
 
   async function downloadDocx() {
@@ -132,9 +205,9 @@ export default function GeneratorPage({ route }: { route: string }) {
     try {
       const blob = await createSectionsDocx(projectTitle, subject, sections);
       saveBlob(blob, `${safeFilename(projectTitle)}.docx`);
-      notify("DOCX құжаты жүктелді.");
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "DOCX құжатын жасау мүмкін болмады.");
+      notify(g.docxReady);
+    } catch (caught) {
+      notify(caught instanceof Error ? caught.message : g.docxFailed);
     } finally {
       setExporting(false);
     }
@@ -142,7 +215,7 @@ export default function GeneratorPage({ route }: { route: string }) {
 
   async function downloadPdf() {
     if (!pdfRef.current) {
-      notify("PDF жасауға арналған құжат көрінісі табылмады.");
+      notify(g.pdfViewMissing);
       return;
     }
     setExporting(true);
@@ -156,9 +229,9 @@ export default function GeneratorPage({ route }: { route: string }) {
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         pagebreak: { mode: ["css", "legacy"], avoid: [".export-section"] },
       }).from(pdfRef.current).save();
-      notify("PDF құжаты жүктелді.");
+      notify(g.pdfReady);
     } catch {
-      notify("PDF жасау мүмкін болмады. Басып шығару терезесі арқылы сақтап көріңіз.");
+      notify(g.pdfFailed);
     } finally {
       setExporting(false);
     }
@@ -173,7 +246,7 @@ export default function GeneratorPage({ route }: { route: string }) {
         body: JSON.stringify({
           title: projectTitle,
           subject,
-          grade: form.grade || "",
+          grade: form.grade?.trim() || "—",
           sections,
         }),
       });
@@ -181,136 +254,212 @@ export default function GeneratorPage({ route }: { route: string }) {
         const result: unknown = await response.json();
         const message = result && typeof result === "object" && "error" in result && typeof result.error === "string"
           ? result.error
-          : "PPTX экспортын жасау мүмкін болмады.";
+          : g.pptxFailed;
         throw new Error(message);
       }
       saveBlob(await response.blob(), `${safeFilename(projectTitle)}.pptx`);
-      notify("PPTX презентациясы жүктелді.");
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "PPTX презентациясын жасау мүмкін болмады.");
+      notify(g.pptxReady);
+    } catch (caught) {
+      notify(caught instanceof Error ? caught.message : g.pptxFailed);
     } finally {
       setExporting(false);
     }
   }
 
-  function safeFilename(title: string) {
-    return title.replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-").trim() || "open-lesson";
-  }
+  const stageLabels = isPresentation
+    ? [text.common.stageStructure, text.common.stageText, text.common.stageSlides]
+    : [text.common.stageStructure, text.common.stageText, text.common.stageTable];
+
+  const formPanel = (
+    <Card className="p-5 sm:p-6">
+      <h2 className="text-[16px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{g.lessonData}</h2>
+      <p className="mt-1 text-[12px]" style={{ color: "var(--color-fg-subtle)" }}>{g.lessonDataHint}</p>
+
+      <form onSubmit={handleGenerate} className="mt-5 space-y-4">
+        <Input
+          label={g.fieldTopic}
+          required
+          value={form.topic || ""}
+          onChange={(event) => setField("topic", event.target.value)}
+          placeholder={g.fieldTopicPh}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            label={g.fieldSubject}
+            required
+            value={form.subject || ""}
+            onChange={(event) => setField("subject", event.target.value)}
+            placeholder={g.fieldSubjectPh}
+          />
+          <Input
+            label={g.fieldGrade}
+            required
+            value={form.grade || ""}
+            onChange={(event) => setField("grade", event.target.value)}
+            placeholder={g.fieldGradePh}
+            inputMode="numeric"
+          />
+        </div>
+        <Input
+          label={isPresentation ? g.fieldSlideCount : typedRoute === "tasks" ? g.fieldTaskCount : g.fieldQuizCount}
+          required
+          type="number"
+          min={limits.min}
+          max={limits.max}
+          value={form[isPresentation ? "slideCount" : "count"] ?? String(limits.fallback)}
+          onChange={(event) => setField(isPresentation ? "slideCount" : "count", event.target.value)}
+        />
+        {isPresentation ? (
+          <Select
+            label={g.fieldStyle}
+            value={form.style || g.styleModern}
+            onChange={(event) => setField("style", event.target.value)}
+          >
+            {[g.styleModern, g.styleScience, g.styleKids, g.styleClassic].map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </Select>
+        ) : (
+          <Select
+            label={g.fieldDifficulty}
+            value={form.difficulty || g.diffMedium}
+            onChange={(event) => setField("difficulty", event.target.value)}
+          >
+            {[g.diffEasy, g.diffMedium, g.diffHard].map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </Select>
+        )}
+        <Textarea
+          label={g.fieldGoal}
+          rows={3}
+          value={form.goal || ""}
+          onChange={(event) => setField("goal", event.target.value)}
+          placeholder={g.fieldGoalPh}
+        />
+
+        <Button type="submit" block size="lg" loading={generating} icon={<Sparkles size={17} />}>
+          {generating ? text.common.generating : title}
+        </Button>
+
+        {error && (
+          <div className="rounded-[10px] border p-3" style={{ borderColor: "var(--color-danger)", background: "var(--color-danger-soft)" }} role="alert">
+            <p className="text-[13px] font-medium leading-5" style={{ color: "var(--color-danger)" }}>{error}</p>
+            <Button type="submit" variant="danger-soft" size="sm" className="mt-2.5">{text.common.retry}</Button>
+          </div>
+        )}
+
+        <p className="text-center text-[11px] leading-5" style={{ color: "var(--color-fg-subtle)" }}>
+          {g.serverNote}{" "}
+          <Link href="/login" className="font-semibold underline" style={{ color: "var(--color-accent)" }}>{g.signIn}</Link>
+        </p>
+      </form>
+    </Card>
+  );
+
+  const resultPanel = generating && sections.length === 0 ? (
+    <Card className="p-5 sm:p-6">
+      <div className="space-y-4">
+        <Skeleton className="h-6 w-2/3" />
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="space-y-2">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ))}
+      </div>
+    </Card>
+  ) : sections.length === 0 ? (
+    <Card>
+      <EmptyState
+        icon={ICONS[typedRoute]}
+        title={g.resultHere}
+        body={g.resultHereHint}
+        ornament
+      />
+    </Card>
+  ) : (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5" style={{ borderColor: "var(--color-border)" }}>
+        <div className="min-w-0">
+          <Badge tone="accent">{TYPES[typedRoute]} · {g.editable}</Badge>
+          <h2 className="mt-2 truncate text-[16px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{projectTitle}</h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" onClick={handleSave} icon={<Save size={14} />}>{text.common.save}</Button>
+          <IconButton label={text.common.copy} size="sm" bordered onClick={() => void handleCopy()}><Copy size={15} /></IconButton>
+          <IconButton label="DOCX" size="sm" bordered disabled={exporting} onClick={() => void downloadDocx()}><Download size={15} /></IconButton>
+          {isPresentation && (
+            <IconButton label="PPTX" size="sm" bordered disabled={exporting} onClick={() => void downloadPptx()}><Presentation size={15} /></IconButton>
+          )}
+          <IconButton label="PDF" size="sm" bordered disabled={exporting} onClick={() => void downloadPdf()}><FileDown size={15} /></IconButton>
+          <IconButton label={text.common.print} size="sm" bordered onClick={() => window.print()}><Printer size={15} /></IconButton>
+        </div>
+      </div>
+
+      <div ref={pdfRef} className="p-4 sm:p-5">
+        {isPresentation ? (
+          <div className="space-y-4">
+            {sections.map((section, index) => (
+              <article key={`${section.title}-${index}`} className="export-section">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-[11px] font-bold" style={{ color: "var(--color-fg-subtle)" }}>
+                    {g.slideLabel} {index + 1} / {sections.length}
+                  </span>
+                </div>
+                <div className="aspect-video overflow-hidden rounded-[10px] border p-4 sm:p-6" style={{ borderColor: "#DDE7EF", background: "#fff", color: "#0F2236" }}>
+                  <h3 className="text-[15px] font-extrabold leading-tight sm:text-[18px]">{section.title}</h3>
+                  <textarea
+                    aria-label={`${section.title} ${g.sectionContent}`}
+                    value={section.content}
+                    onChange={(event) => updateSection(index, event.target.value)}
+                    rows={6}
+                    className="mt-3 w-full resize-y rounded-[8px] border-0 bg-transparent p-0 text-[12px] leading-6 outline-none sm:text-[13px]"
+                    style={{ color: "#4A6076" }}
+                  />
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="a4-document" style={{ minWidth: 0 }}>
+            <div className="a4-document__header">
+              <h2>{projectTitle}</h2>
+            </div>
+            <div className="space-y-3">
+              {sections.map((section, index) => (
+                <article key={`${section.title}-${index}`} className="export-section rounded-[10px] border p-3.5" style={{ borderColor: "#DDE7EF" }}>
+                  <h3 className="text-[13px] font-bold" style={{ color: "#0F2236" }}>{section.title}</h3>
+                  <textarea
+                    aria-label={`${section.title} ${g.sectionContent}`}
+                    value={section.content}
+                    onChange={(event) => updateSection(index, event.target.value)}
+                    rows={Math.max(4, section.content.split("\n").length)}
+                    className="mt-2 w-full resize-y rounded-[8px] border-0 bg-transparent p-0 text-[12px] leading-6 outline-none"
+                    style={{ color: "#4A6076" }}
+                  />
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-t px-4 py-3 text-[12px] sm:px-5" style={{ borderColor: "var(--color-border)", color: "var(--color-fg-subtle)" }}>
+        <FileText size={14} aria-hidden /> {g.keepSaved}
+      </div>
+    </Card>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-[1320px] space-y-7 animate-fade-in">
-      <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div>
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-100 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700">
-            <Sparkles size={14} /> UstazLab · Өңдеуге болатын материал
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-navy">{config.title}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{config.description}</p>
-        </div>
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-50 text-3xl">{config.icon}</div>
-      </section>
-
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(320px,0.82fr)_minmax(0,1.18fr)]">
-        <form onSubmit={handleGenerate} className="dashboard-card space-y-5 p-5 sm:p-7 no-print">
-          <div>
-            <h2 className="text-lg font-bold text-navy">Сабақ мәліметтері</h2>
-            <p className="mt-1 text-xs text-slate-400">Міндетті өрістерді толтырып, нәтиже жасаңыз.</p>
-          </div>
-          {config.fields.map((field) => (
-            <label key={field.name} className="block">
-              <span className="mb-2 block text-sm font-semibold text-slate-700">
-                {field.label}{field.required && <span className="text-rose-500"> *</span>}
-              </span>
-              {field.type === "textarea" ? (
-                <textarea
-                  required={field.required}
-                  value={form[field.name] || ""}
-                  onChange={(event) => setForm((current) => ({ ...current, [field.name]: event.target.value }))}
-                  placeholder={field.placeholder}
-                  rows={3}
-                  className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-navy outline-none transition placeholder:text-slate-400 focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-50"
-                />
-              ) : field.type === "select" ? (
-                <select
-                  required={field.required}
-                  value={form[field.name] || field.options?.[0] || ""}
-                  onChange={(event) => setForm((current) => ({ ...current, [field.name]: event.target.value }))}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-navy outline-none focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-50"
-                >
-                  {field.options?.map((option) => <option key={option}>{option}</option>)}
-                </select>
-              ) : (
-                <input
-                  required={field.required}
-                  type={field.type || "text"}
-                  min={field.min}
-                  max={field.max}
-                  value={form[field.name] || (field.type === "number" ? (field.name === "slideCount" ? "8" : field.name === "duration" ? "45" : field.name === "count" ? (route === "quiz" ? "8" : "6") : "") : "")}
-                  onChange={(event) => setForm((current) => ({ ...current, [field.name]: event.target.value }))}
-                  placeholder={field.placeholder}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-navy outline-none transition placeholder:text-slate-400 focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-50"
-                />
-              )}
-            </label>
-          ))}
-          <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#244B36] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928] disabled:cursor-wait disabled:opacity-70">
-            {generating ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
-            {generating ? "Дайындалып жатыр..." : config.title}
-          </button>
-          <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл материал UstazLab арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
-            <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
-          </p>
-        </form>
-
-        <section className="min-w-0">
-          {sections.length === 0 ? (
-            <div className="dashboard-card flex min-h-[420px] flex-col items-center justify-center p-8 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-purple-50 text-3xl">{config.icon}</div>
-              <h2 className="text-lg font-bold text-navy">Нәтиже осы жерде көрсетіледі</h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-slate-400">Форманы толтырып, «{config.title}» батырмасын басыңыз. Дайын материалды өңдеп, сақтай аласыз.</p>
-            </div>
-          ) : (
-            <div className="dashboard-card overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5 sm:p-6">
-                <div>
-                  <p className="text-xs font-semibold text-purple-600">{config.type} · Өңдеуге болады</p>
-                  <h2 className="mt-1 text-lg font-bold text-navy">{projectTitle}</h2>
-                </div>
-                <div className="flex flex-wrap gap-2 no-print">
-                  <button type="button" onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-xs font-bold text-white hover:bg-purple-700"><Save size={14} /> Сақтау</button>
-                  <button type="button" onClick={handleCopy} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Clipboard size={14} /> Көшіру</button>
-                  <button type="button" disabled={exporting} onClick={downloadDocx} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"><Download size={14} /> DOCX</button>
-                  {route === "presentation" && <button type="button" disabled={exporting} onClick={downloadPptx} className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6CEC0] px-3 py-2 text-xs font-semibold text-[#244B36] hover:bg-[#EDF1E9] disabled:opacity-60"><Presentation size={14} /> PPTX</button>}
-                  <button type="button" disabled={exporting} onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"><FileDown size={14} /> PDF</button>
-                  <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Printer size={14} /> Басып шығару</button>
-                </div>
-              </div>
-              <div ref={pdfRef} className="p-4 sm:p-6">
-                <h3 className="mb-4 text-center text-lg font-bold text-emerald-900">{projectTitle}</h3>
-              {isPlanner ? (
-                <div className="overflow-x-auto p-4 sm:p-6">
-                  <table className="w-full min-w-[560px] border-collapse text-left">
-                    <thead><tr className="bg-purple-50 text-xs font-bold uppercase tracking-wide text-purple-800"><th className="w-[30%] border border-purple-100 p-3">Сабақ кезеңі</th><th className="border border-purple-100 p-3">Мұғалім мен оқушы әрекеті · өңдеуге болады</th></tr></thead>
-                    <tbody>{sections.map((section, index) => <tr key={`${section.title}-${index}`} className="align-top"><th className="border border-slate-200 bg-slate-50 p-3 text-sm font-semibold text-navy">{section.title}</th><td className="border border-slate-200 p-2"><textarea aria-label={`${section.title} мазмұны`} value={section.content} onChange={(event) => updateSection(index, event.target.value)} rows={Math.max(3, section.content.split("\n").length)} className="w-full resize-y rounded-lg p-2 text-sm leading-6 text-slate-600 outline-none focus:bg-purple-50/40" /></td></tr>)}</tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {sections.map((section, index) => (
-                    <article key={`${section.title}-${index}`} className="export-section rounded-xl border border-slate-100 p-4 sm:p-5">
-                      <h3 className="mb-2 text-sm font-bold text-navy">{section.title}</h3>
-                      <textarea aria-label={`${section.title} мазмұны`} value={section.content} onChange={(event) => updateSection(index, event.target.value)} rows={Math.max(4, section.content.split("\n").length)} className="w-full resize-y rounded-lg p-2 text-sm leading-6 text-slate-600 outline-none focus:bg-purple-50/40" />
-                    </article>
-                  ))}
-                </div>
-              )}
-              </div>
-              <div className="flex items-center gap-2 border-t border-slate-100 px-5 py-3 text-xs text-slate-400 no-print"><FileText size={14} /> Өзгерістерді жоғалтпау үшін сақтаңыз.</div>
-            </div>
-          )}
-        </section>
-      </div>
-    </div>
+    <GeneratorShell
+      icon={ICONS[typedRoute]}
+      title={title}
+      description={description}
+      form={formPanel}
+      result={resultPanel}
+      stage={stage}
+      stageLabels={stageLabels}
+    />
   );
 }
