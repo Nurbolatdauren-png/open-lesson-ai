@@ -81,7 +81,13 @@ function stageTable(document: LessonDocument) {
         `${stage.phase}\n${stage.title}\n${stage.minutes} минут`,
         stage.teacherAction,
         stage.studentAction,
-        stage.assessment,
+        [
+          stage.assessment,
+          stage.descriptors ? `Дескрипторлар: ${stage.descriptors}` : "",
+          stage.differentiation ? `Саралау: ${stage.differentiation}` : "",
+          stage.reflection ? `Рефлексия: ${stage.reflection}` : "",
+          stage.resources ? `Ресурстар: ${stage.resources}` : "",
+        ].filter(Boolean).join("\n"),
       ].map((text, index) => new TableCell({
         width: { size: [1800, 3500, 3500, 1800][index], type: WidthType.DXA },
         verticalAlign: VerticalAlign.TOP,

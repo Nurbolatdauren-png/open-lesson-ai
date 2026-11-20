@@ -10,14 +10,15 @@ const lessonFormFields = z.object({
   subject: requiredText("Пән", 100),
   grade: requiredText("Сынып", 20),
   educationType: z.enum(educationTypes).default("school"),
+  language: z.enum(["kk", "ru"]).default("kk"),
   topic: requiredText("Сабақ тақырыбы", 180),
-  section: requiredText("Бөлім", 160),
-  learningObjective: requiredText("Оқу мақсаты", 500),
-  lessonObjective: requiredText("Сабақ мақсаты", 500),
-  teacher: requiredText("Педагогтің аты-жөні", 140),
-  date: z.iso.date("Күнді дұрыс енгізіңіз"),
-  duration: z.coerce.number().int().min(30).max(120),
-  studentCount: z.coerce.number().int().min(1).max(60),
+  section: z.string().trim().max(160).default(""),
+  learningObjective: z.string().trim().max(500).default(""),
+  lessonObjective: z.string().trim().max(500).default(""),
+  teacher: z.string().trim().max(140).default(""),
+  date: z.string().trim().max(10).default(""),
+  duration: z.coerce.number().int().min(20).max(120).default(45),
+  studentCount: z.coerce.number().int().min(0).max(60).default(0),
   teachingMethods: z.string().trim().max(500).default(""),
   assessmentMethods: z.string().trim().max(500).default(""),
   studentLevel: z.string().trim().max(250).default(""),
@@ -72,6 +73,9 @@ export interface LessonStage {
   teacherAction: string;
   studentAction: string;
   assessment: string;
+  descriptors?: string;
+  differentiation?: string;
+  reflection?: string;
   resources: string;
 }
 
@@ -117,6 +121,9 @@ const lessonStageSchema = z.object({
   teacherAction: requiredText("Педагог әрекеті", 2000),
   studentAction: requiredText("Оқушы әрекеті", 2000),
   assessment: requiredText("Бағалау", 1200),
+  descriptors: z.string().trim().max(1200).optional(),
+  differentiation: z.string().trim().max(1200).optional(),
+  reflection: z.string().trim().max(1200).optional(),
   resources: z.string().max(500),
 });
 
@@ -124,14 +131,14 @@ export const lessonPlanDocumentSchema = z.object({
   documentType: z.literal("ҚМЖ"),
   title: requiredText("Жоспар атауы", 220),
   subject: requiredText("Пән", 100),
-  section: requiredText("Бөлім", 160),
-  date: z.iso.date(),
-  teacher: requiredText("Педагог", 140),
+  section: z.string().trim().max(160).default(""),
+  date: z.string().trim().max(10).default(""),
+  teacher: z.string().trim().max(140).default(""),
   grade: requiredText("Сынып", 20),
   educationType: z.enum(educationTypes).optional(),
-  studentCount: z.number().int().min(1).max(60),
-  learningObjective: requiredText("Оқу мақсаты", 500),
-  lessonObjective: requiredText("Сабақ мақсаты", 500),
+  studentCount: z.number().int().min(0).max(60),
+  learningObjective: z.string().trim().max(500).default(""),
+  lessonObjective: z.string().trim().max(500).default(""),
   duration: z.number().int().min(30).max(120),
   stages: z.array(lessonStageSchema).min(1),
   sourceNotice: requiredText("Дереккөз туралы ескерту", 500),
@@ -143,9 +150,9 @@ export const openLessonDocumentSchema = z.object({
   subject: requiredText("Пән", 100),
   grade: requiredText("Сынып", 20),
   educationType: z.enum(educationTypes).optional(),
-  teacher: requiredText("Педагог", 140),
-  date: z.iso.date(),
-  studentCount: z.number().int().min(1).max(60),
+  teacher: z.string().trim().max(140).default(""),
+  date: z.string().trim().max(10).default(""),
+  studentCount: z.number().int().min(0).max(60),
   topic: requiredText("Тақырып", 180),
   learningObjective: requiredText("Оқу мақсаты", 500),
   lessonObjective: requiredText("Сабақ мақсаты", 500),
@@ -363,6 +370,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `Сыныптың дайындығын тексеріп, ${input.topic} тақырыбы мен оқу мақсатын таныстырады. ${input.comment ? `Назарға: ${input.comment}` : ""}`,
       studentAction: `Құралдарын дайындайды, оқу мақсатын оқып, ${input.topic} туралы бастапқы білімін бір сөйлеммен жазады.`,
       assessment: "Бастапқы түсінікті диагностикалау: ауызша жауап не қысқа жазба.",
+      descriptors: "Бастапқы жауапта тақырыпқа қатысты кемінде бір идея айтады; сұрағын нақты тұжырымдайды.",
+      differentiation: "Қолдау: көрнекі тірек сөздер беріледі. Кеңейту: білімге байланысты нақты мысал қосады.",
+      reflection: "Бүгінгі тақырып бойынша білемін/білгім келеді айдарлары бойынша өзін-өзі тексереді.",
       resources: input.resources || "Оқу мақсаты жазылған тақта/слайд.",
     },
     {
@@ -372,6 +382,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `«Білемін — білгім келеді» сұрағын қойып, ${input.topic} тақырыбына қажетті алдыңғы білімді анықтайды.`,
       studentAction: `Жеке ойланып, жұпта жауаптарын салыстырады; белгісіз терминді сұрақ ретінде жазады.`,
       assessment: "Мұғалімнің бақылауы және ауызша нақтылау.",
+      descriptors: "Алдыңғы білімге қатысты екі тұжырымның дұрыстығын айтады; белгісіз ұғымды сұрақ етіп көрсетеді.",
+      differentiation: "Қолдау: жұптық тапсырма беріледі. Кеңейту: ұғымдар арасындағы байланысқа дәлел ұсынады.",
+      reflection: "Қандай алдыңғы білімі жаңа тақырыпқа тірек болғанын бір сөйлеммен анықтайды.",
       resources: input.resources || "Тақырып карточкасы.",
     },
     {
@@ -381,6 +394,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `${input.subject} пәніне тән тәсіл: ${guide.sourceTask} Оқу материалының қай бөлігін қолданатынын көрсетіп, негізгі ойды модельдейді.`,
       studentAction: `Берілген оқу материалынан ${input.learningObjective} мақсатына қатысты дәлел тауып, белгіленген тірек сөздерді түсіндіреді.`,
       assessment: `«${input.learningObjective}» мақсатына сәйкестігі және дәлелді табуы бойынша жедел кері байланыс.`,
+      descriptors: "1) Материалдан міндетті ұғымды анықтайды; 2) оқу мақсатына сай дәлел келтіреді; 3) негізгі ойды қысқаша түсіндіреді.",
+      differentiation: "Қолдау: мәтіннен іздеу тіректері беріледі. Кеңейту: екі деректің байланысын өз тұжырымымен негіздейді.",
+      reflection: "Жаңа ұғымды өз сөзімен сипаттап, түсініксіз қалған бір тұсты белгілейді.",
       resources: input.sourceText ? "Мұғалім жүктеген материал." : input.resources || "Мұғалім таңдаған оқулық/сенімді дереккөз.",
     },
     {
@@ -390,6 +406,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `${guide.pairedTask} ${methods} әдісімен жұптарды аралап, түсінбеген қадамға бағыттаушы сұрақ береді.`,
       studentAction: `Жұппен тапсырманы орындайды, әр тұжырымға мәтіннен немесе есеп шартынан дәлел келтіреді.`,
       assessment: "Өзара бағалау: дәлелдің сәйкестігі және оқу мақсатына жақындығы.",
+      descriptors: "Тапсырма шартын дұрыс түсінеді; дұрыс жауапты дәлелмен негіздейді; жұптасының жауабына құрметті кері байланыс береді.",
+      differentiation: "Қолдау: қадамды үлгі парақ беріледі. Кеңейту: басқа шешімді салыстырып артықшылығын дәлелдейді.",
+      reflection: "Жұптағы ең пайдалы идеяны және өзіне күрделі болған қадамын атап шығады.",
       resources: input.resources || "Жұмыс парағы, тақта.",
     },
     {
@@ -399,6 +418,11 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `${guide.independentTask} ${input.studentLevel ? `Оқушы деңгейіне бейімдеу: ${input.studentLevel}.` : "Қолдауды қажет ететін оқушыға тірек сөз/қадам үлгісін, ал ілгері оқушыға дәлелді кеңейтуді ұсынады."} ${input.specialNeeds ? `ЕБҚ бейімдеуі: ${input.specialNeeds}.` : ""}`,
       studentAction: "Деңгейіне сай нұсқаны таңдап жеке орындайды; қажет кезде берілген тірекке сүйеніп, нәтижесін тексереді.",
       assessment: `Дескрипторлар: 1) ${input.learningObjective} мақсатына қатысты негізгі дәлелді табады; 2) жауапты түсіндіреді; 3) шешімін тексереді. Бағалау әдісі: ${assessment}.`,
+      descriptors: `1) ${input.learningObjective} бойынша негізгі нәтижені көрсетеді; 2) жауабын бір дәлелмен негіздейді; 3) тексеру қадамын орындайды.`,
+      differentiation: input.studentLevel
+        ? `Оқушы деңгейіне бейімдеу: ${input.studentLevel}. Қажет оқушыларға тірек тіреккеледі, ілгері оқушыларға кеңейтілген дәлел беріледі.`
+        : "Қолдау: тірек сөздер және қадам үлгісі беріледі. Кеңейту: қосымша терең талдау/күрделі есеп ұсынылады.",
+      reflection: "Тапсырманы қаншалықты өз бетінше орындағанын және келесі қадамын белгілейді.",
       resources: input.resources || "Деңгейлік тапсырма парағы.",
     },
     {
@@ -408,6 +432,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: `${guide.groupTask} Топтарға рөл бөліп, барлық оқушының қатысуын бақылайды.`,
       studentAction: `Топта нәтижені біріктіріп, ${input.lessonObjective} мақсатына қалай жеткенін дәлелмен түсіндіреді.`,
       assessment: "Критерийлер: тақырыпқа сәйкестік, дәлел, ынтымақтастық. Дескриптор бойынша кері байланыс.",
+      descriptors: "Тақырыпқа сай негізгі ойды біріктіреді; дәлел келтіреді; топ мүшелерінің үлесін көрсетеді.",
+      differentiation: "Қолдау: топта рөлдерді берілген үлгімен бөлу. Кеңейту: қорытындыны басқа контексте қолдану.",
+      reflection: "Топ шешімін оқу мақсатына сәйкес бағалап, өнімді жақсарту үшін бір ұсыныс айтады.",
       resources: input.resources || "Постер/дәптер, бағалау парағы.",
     },
     {
@@ -417,6 +444,9 @@ export function buildLessonPlan(input: LessonForm): LessonPlanDocument {
       teacherAction: "Оқу мақсатына қайта оралып, қысқа шығу билеті арқылы түсінгенін тексереді. Келесі қадамды хабарлайды.",
       studentAction: "«Бүгін білдім / әлі сұрағым бар» үлгісімен өз оқуын бағалап, бір нақты тұжырым жазады.",
       assessment: `Шығу билеті: ${input.learningObjective} мақсатына қатысты дәлел, бір сұрақ, өзін-өзі бағалау.`,
+      descriptors: "Негізгі оқу мақсатына сай қорытынды айтады; түсініксіз сұрағын нақты сипаттайды; келесі қадамды белгілейді.",
+      differentiation: "Қолдау: сөйлемнің басталуы немесе суретті таңдау беріледі. Кеңейту: қорытындыны жаңа мысалмен жалғастырады.",
+      reflection: "«Бүгін білдім / әлі түсіндіруім керек / келесі қадам» үш пункті бойынша өз оқуын бағалайды.",
       resources: input.resources || "Шығу билеті.",
     },
   ];
@@ -494,6 +524,15 @@ export function buildOpenLesson(input: OpenLessonForm): OpenLessonDocument {
       assessment: index === 9
         ? `Критерий: ${input.learningObjective}. Дескриптор: негізгі дәлелді табады; тұжырымын түсіндіреді; жұмысын тексереді.`
         : "Мұғалімнің бақылауы, нақтылаушы сұрақ және оқушының өзін-өзі бағалауы.",
+      descriptors: index === 9
+        ? `1) ${input.learningObjective} мақсатына сай дәлел келтіреді; 2) тұжырымын түсіндіреді; 3) тексеру әдісін қолданады.`
+        : `Тапсырманың тақырыпқа сәйкестігін көрсетеді; кемінде бір дәлел келтіреді; өз жауабын тексереді.`,
+      differentiation: index === 8
+        ? `Қолдау: тірек сөздер/қадам үлгісі; жеке бейімдеу: ${input.specialNeeds || "қажеттілікке қарай көмек нұсқасы"}; кеңейту: күрделірек дәлел/контекст.`
+        : "Қолдау: анық нұсқаулық және тірек сұрақ; кеңейту: қосымша дәлел, жалпылау немесе тәуелсіз қолдану.",
+      reflection: index === 10
+        ? "Екі нәтиже және бір сұрақ/келесі қадам арқылы өз оқуын бағалайды."
+        : "Осы кезеңдегі ең маңызды нәтиже мен әлі нақтылау керек бір қадамды қысқаша айтады.",
       resources: materials,
     };
   });

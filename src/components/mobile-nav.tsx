@@ -153,7 +153,14 @@ export default function MobileNav() {
 
       {open && (
         <div className="fixed inset-0 z-[60] lg:hidden">
-          <div className="app-overlay absolute inset-0" onClick={() => setOpen(false)} aria-hidden />
+          <div
+            className="app-overlay absolute inset-0"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              setOpen(false);
+            }}
+            aria-hidden
+          />
           <div
             ref={drawerRef}
             role="dialog"
@@ -164,7 +171,14 @@ export default function MobileNav() {
             <div className="ui-drawer__handle" aria-hidden />
             <div className="flex items-center justify-between px-5 pb-2 pt-1">
               <h2 className="text-base font-bold" style={{ color: "var(--color-fg)" }}>{text.nav.moreTitle}</h2>
-              <IconButton label={text.nav.close} size="sm" onClick={() => setOpen(false)}>
+              <IconButton
+                label={text.nav.close}
+                size="sm"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
+              >
                 <X size={18} />
               </IconButton>
             </div>

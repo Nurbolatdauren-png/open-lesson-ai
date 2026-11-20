@@ -92,12 +92,14 @@ function buildPrompt(type: "ҚМЖ" | "Ашық сабақ", form: Record<string
     `Сабақ мазмұнын ${outputLanguage} жаз. phase өрісінің үш мәнін дәл осы қазақша нұсқаларда қалдыр: Сабақтың басы, Сабақтың ортасы, Сабақтың соңы.`,
     "Әр кезеңді берілген пәнге, сынып/курсқа, тақырыпқа, оқу мақсатына және сабақ мақсатына нақты сәйкестендір. Басқа пәннің не сыныптың мазмұнын қоспа; бос optional өрістерге дерек ойдан қоспа.",
     `Жалпы ұзақтығы дәл ${duration} минут болуы керек. Кезең минуттарының қосындысын өзің тексер.`,
-    "Кемінде 5, ең көбі 16 нақты кезең жаса. Әр кезеңге phase, title, minutes, teacherAction, studentAction, assessment, resources міндетті.",
+    "Кемінде 5, ең көбі 16 нақты кезең жаса. Әр кезеңге phase, title, minutes, teacherAction, studentAction, assessment, descriptors, differentiation, reflection, resources міндетті.",
+    "descriptors өрісінде оқушының жетістігін тексеретін кемінде екі өлшемді дескриптор жаз. differentiation өрісінде қолдау деңгейі мен сараланған кеңейту міндетін нақты көрсет. reflection өрісінде осы кезеңге сай нақты өзін-өзі немесе сыныптық рефлексия сұрағын/тәсілін жаз.",
+    "Критерийлер мен дескрипторлар нақты әрі өлшенетін болсын; бос шаблон, жалпы «жақсы/жаман» баға немесе көркем емес.",
     "Үш phase те болуы керек: Сабақтың басы, Сабақтың ортасы, Сабақтың соңы. Педагог әрекеті мен оқушы әрекеті бір тапсырманы сипаттасын; бағалау өлшемі әрекетке сай болсын.",
     "Тақырыптан бөлек факт қоспа. Тарихи/ғылыми мәліметті тексерілген деп жариялама. Берілген дереккөзде ақпарат жеткіліксіз болса, тексеруді мұғалімге ұсын.",
     `Сабақ түрі: ${type}. Мәліметтер: ${JSON.stringify(cleanForm)}`,
     source ? `Мұғалім берген оқу материалы (тек осы мазмұнға сүйен):\n${source}` : "",
-    "Тек JSON қайтар: {\"stages\":[{\"phase\":\"...\",\"title\":\"...\",\"minutes\":5,\"teacherAction\":\"...\",\"studentAction\":\"...\",\"assessment\":\"...\",\"resources\":\"...\"}]}. Markdown қоспа.",
+    "Тек JSON қайтар: {\"stages\":[{\"phase\":\"...\",\"title\":\"...\",\"minutes\":5,\"teacherAction\":\"...\",\"studentAction\":\"...\",\"assessment\":\"...\",\"descriptors\":\"...\",\"differentiation\":\"...\",\"reflection\":\"...\",\"resources\":\"...\"}]}. Markdown қоспа.",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -126,10 +128,16 @@ export async function POST(request: Request) {
       .eq("id", user.id)
       .maybeSingle();
     if (profileError) throw new ApiError("Профиль тілін оқу мүмкін болмады.", 503);
-    const locale = profile?.locale === "ru" ? "ru" : "kk";
-    const validatedForm = type === "Ашық сабақ"
-      ? openLessonFormSchema.parse(form)
-      : lessonFormSchema.parse(form);
+    const validatedFormResult = type === "Ашық сабақ"
+      ? openLessonFormSchema.safeParse(form)
+      : lessonFormSchema.safeParse(form);
+    if (!validatedFormResult.success) {
+      throw new ApiError(validatedFormResult.error.issues[0]?.message || "Форма деректерін тексеріңіз.", 400);
+    }
+    const validatedForm = validatedFormResult.data;
+    const locale = form.language === "ru" || (form.language !== "kk" && profile?.locale === "ru")
+      ? "ru"
+      : "kk";
     const duration = validatedForm.duration;
     const normalizedForm = { ...form, educationType: validatedForm.educationType };
 
@@ -247,13 +255,20 @@ export async function POST(request: Request) {
         logLareperFailure(error, aiStatus.model);
       }
       if (error instanceof LareperCompletionError) {
-        throw new ApiError("Lareper API жарамсыз жауап қайтарды. API конфигурациясы мен модель үйлесімділігін тексеріңіз.", 502);
+        throw new ApiError("AI жауабы дұрыс JSON форматында келмеді. Форманы нақтылап, қайта көріңіз.", 502);
+      }
+      if (error instanceof LareperError) {
+        throw new ApiError(
+          lareperErrorMessage(error, "text"),
+          error.status === 402 || error.status === 429 ? error.status : 502,
+        );
+      }
+      if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+        throw new ApiError("AI қызметі уақытша қолжетімсіз. Біршама уақыттан кейін қайталап көріңіз.", 504);
       }
       throw new ApiError(
-        error instanceof LareperError
-          ? lareperErrorMessage(error, "text")
-          : "Lareper жарамды сабақ жоспарын жасай алмады. Форманы нақтылап, қайта көріңіз.",
-        error instanceof LareperError && (error.status === 402 || error.status === 429) ? error.status : 502,
+        "Жоспарды құрастыру кезінде қате пайда болды. Сабақ тақырыбын және міндетті өрістерді тексеріп, қайталаңыз.",
+        502,
       );
     }
   } catch (error) {

@@ -133,7 +133,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
     }
   }
 
-  function updateStage(index: number, field: "title" | "teacherAction" | "studentAction" | "assessment" | "resources" | "minutes", value: string) {
+  function updateStage(index: number, field: "title" | "teacherAction" | "studentAction" | "assessment" | "descriptors" | "differentiation" | "reflection" | "resources" | "minutes", value: string) {
     setDocument((current) => current ? {
       ...current,
       stages: current.stages.map((item, stageIndex) => stageIndex === index
@@ -153,7 +153,15 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
     }
     const sections: ProjectSection[] = document.stages.map((item) => ({
       title: `${item.title} (${item.minutes} ${g.minutes.toLowerCase()})`,
-      content: `${g.teacherAction}: ${item.teacherAction}\n${g.studentAction}: ${item.studentAction}\n${g.assessment}: ${item.assessment}\n${g.resources}: ${item.resources}`,
+      content: [
+        `${g.teacherAction}: ${item.teacherAction}`,
+        `${g.studentAction}: ${item.studentAction}`,
+        `${g.assessment}: ${item.assessment}`,
+        `Дескрипторлар: ${item.descriptors || "-"}`,
+        `Саралау: ${item.differentiation || "-"}`,
+        `Рефлексия: ${item.reflection || "-"}`,
+        `${g.resources}: ${item.resources}`,
+      ].join("\n"),
     }));
     try {
       if (savedId) {
@@ -220,21 +228,41 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
               </option>
             ))}
           </Select>
-          <Input label={g.date} type="date" required value={form.date || ""} onChange={(e) => changeField("date", e.target.value)} />
+          <Input label={g.date} type="date" required={false} value={form.date || ""} onChange={(e) => changeField("date", e.target.value)} />
         </div>
 
         <Input label={g.fieldTopic} required value={form.topic || ""} onChange={(e) => changeField("topic", e.target.value)} placeholder={g.fieldTopicPh} />
         {!isOpenLesson && (
-          <Input label={g.section} required value={form.section || ""} onChange={(e) => changeField("section", e.target.value)} />
+          <Input label={g.section} required={false} value={form.section || ""} onChange={(e) => changeField("section", e.target.value)} />
         )}
-        <Textarea label={g.learningObjective} required rows={2} value={form.learningObjective || ""} onChange={(e) => changeField("learningObjective", e.target.value)} placeholder={g.fieldGoalPh} />
-        <Textarea label={g.lessonObjective} required rows={2} value={form.lessonObjective || ""} onChange={(e) => changeField("lessonObjective", e.target.value)} />
+        <Select label={locale === "ru" ? "Язык результата" : "Нәтиже тілі"} value={form.language || "kk"} onChange={(e) => changeField("language", e.target.value)}>
+          <option value="kk">Қазақша</option>
+          <option value="ru">Русский</option>
+        </Select>
+        <Textarea label={g.learningObjective} required={false} rows={2} value={form.learningObjective || ""} onChange={(e) => changeField("learningObjective", e.target.value)} placeholder={g.fieldGoalPh} />
+        <Textarea
+          label={g.lessonObjective}
+          required={false}
+          rows={2}
+          value={form.lessonObjective || ""}
+          onChange={(e) => changeField("lessonObjective", e.target.value)}
+          placeholder={locale === "ru" ? "Введите цель урока или разрешите AI сформировать её" : "Сабақ мақсатын енгізіңіз немесе AI-ға құрастыруға мүмкіндік беріңіз"}
+        />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label={g.duration} type="number" required min={20} max={120} value={form.duration || ""} onChange={(e) => changeField("duration", e.target.value)} />
-          <Input label={g.studentCount} type="number" required min={1} max={60} value={form.studentCount || ""} onChange={(e) => changeField("studentCount", e.target.value)} />
+          <Input label={g.duration} type="number" required={false} min={20} max={120} value={form.duration || ""} onChange={(e) => changeField("duration", e.target.value)} />
+          <Input
+            label={g.studentCount}
+            type="number"
+            required={false}
+            min={0}
+            max={60}
+            value={form.studentCount || ""}
+            onChange={(e) => changeField("studentCount", e.target.value)}
+            placeholder={locale === "ru" ? "Например: 25" : "Мысалы: 25"}
+          />
         </div>
-        <Input label={g.teacherName} required value={form.teacher || ""} onChange={(e) => changeField("teacher", e.target.value)} placeholder={teacherName} />
+        <Input label={g.teacherName} required={false} value={form.teacher || ""} onChange={(e) => changeField("teacher", e.target.value)} placeholder={teacherName} />
 
         {isOpenLesson && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -363,20 +391,19 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
 }
 
 function initialForm(teacher: string, openLesson: boolean): Record<string, string> {
-  const now = new Date();
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   return {
     subject: "",
     grade: "",
     educationType: "school",
+    language: "kk",
     topic: "",
     section: "",
     learningObjective: "",
     lessonObjective: "",
     duration: "45",
-    studentCount: "25",
-    teacher: teacher === "Мұғалім" ? "" : teacher,
-    date: localDate,
+    studentCount: "",
+    teacher: "",
+    date: "",
     teachingMethods: "",
     assessmentMethods: "",
     studentLevel: "",

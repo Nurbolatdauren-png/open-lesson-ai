@@ -24,6 +24,7 @@ import GeneratorShell from "@/components/generator-shell";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/field";
 import { Card, EmptyState, Skeleton, Badge } from "@/components/ui/feedback";
+import SourceMaterialInput from "@/components/source-material-input";
 
 type Route = "presentation" | "tasks" | "quiz";
 
@@ -320,15 +321,29 @@ export default function GeneratorPage({ route }: { route: string }) {
             ))}
           </Select>
         ) : (
-          <Select
-            label={g.fieldDifficulty}
-            value={form.difficulty || g.diffMedium}
-            onChange={(event) => setField("difficulty", event.target.value)}
-          >
-            {[g.diffEasy, g.diffMedium, g.diffHard].map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </Select>
+          <>
+            {typedRoute === "tasks" && (
+              <Select
+                label={locale === "ru" ? "Тип задания" : "Тапсырма түрі"}
+                value={form.taskType || (locale === "ru" ? "Тест" : "Тест")}
+                onChange={(event) => setField("taskType", event.target.value)}
+              >
+                {(locale === "ru"
+                  ? ["Тест", "Открытые вопросы", "Практическая работа", "Сопоставление", "Заполнение пропусков", "Групповая работа"]
+                  : ["Тест", "Ашық сұрақтар", "Практикалық тапсырма", "Сәйкестендіру", "Бос орынды толтыру", "Топтық жұмыс"]
+                ).map((option) => <option key={option} value={option}>{option}</option>)}
+              </Select>
+            )}
+            <Select
+              label={g.fieldDifficulty}
+              value={form.difficulty || g.diffMedium}
+              onChange={(event) => setField("difficulty", event.target.value)}
+            >
+              {[g.diffEasy, g.diffMedium, g.diffHard].map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </Select>
+          </>
         )}
         <Textarea
           label={g.fieldGoal}
@@ -337,6 +352,15 @@ export default function GeneratorPage({ route }: { route: string }) {
           onChange={(event) => setField("goal", event.target.value)}
           placeholder={g.fieldGoalPh}
         />
+        {!isPresentation && (
+          <SourceMaterialInput
+            text={form.sourceText || ""}
+            sourceName={form.sourceName || ""}
+            onTextChange={(value) => setField("sourceText", value)}
+            onSourceNameChange={(value) => setField("sourceName", value)}
+            label={locale === "ru" ? "Учебный материал (необязательно)" : "Оқу материалы (міндетті емес)"}
+          />
+        )}
 
         <Button type="submit" block size="lg" loading={generating} icon={<Sparkles size={17} />}>
           {generating ? text.common.generating : title}

@@ -158,7 +158,15 @@ export default function Sidebar({ isOpen, onClose, collapsed = false, onToggleCo
         <Link href="/dashboard" onClick={onClose} className="flex items-center" aria-label={text.brand.name}>
           {collapsed ? <Logo variant="mark" size={34} /> : <Logo size={30} />}
         </Link>
-        <IconButton label={text.sidebar.closeMenu} size="sm" onClick={onClose} className="lg:hidden">
+        <IconButton
+          label={text.sidebar.closeMenu}
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            onClose();
+          }}
+          className=""
+        >
           <X size={18} />
         </IconButton>
       </div>

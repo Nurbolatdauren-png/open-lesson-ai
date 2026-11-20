@@ -280,6 +280,10 @@ button {
     box-shadow: var(--shadow-3);
   }
   .app-shell .app-sidebar[data-open="true"] { transform: translateX(0); }
+  .app-shell .app-overlay {
+    display: block;
+    pointer-events: auto;
+  }
 }
 
 .app-shell .app-dropdown {
@@ -1522,6 +1526,7 @@ dialog[open] {
 
 /* Отступ контента под ширину сайдбара на десктопе */
 @media (min-width: 1024px) {
+  .app-shell .app-main-column[data-sidebar-width="0"] { padding-left: 0; }
   .app-shell .app-main-column[data-sidebar-width="264"] { padding-left: 264px; }
   .app-shell .app-main-column[data-sidebar-width="76"] { padding-left: 76px; }
 }

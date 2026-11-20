@@ -5,6 +5,8 @@ import {
   getAiRuntimeStatus,
   lareperErrorMessage,
   LareperError,
+  parseLareperJsonObject,
+  type AiMessage,
 } from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
@@ -52,11 +54,18 @@ function promptFor(type: "presentation" | "tasks" | "quiz", form: Record<string,
   const typeInstruction = type === "presentation"
     ? `${language} тілінде дәл ${count} слайдтан тұратын мазмұн жаса. Әр слайдтың қысқа атауы, негізгі мәтіні, тақырыпқа нақты сай визуал идеясы және қорытындысы болсын. Слайдты ұзақ абзацпен толтырма; кіріспе, оқу мақсаты, мазмұнды зерттеу, қолдану және қорытынды логикасын сақта.`
     : `${language} тілінде дәл ${count} ${type === "quiz" ? "тест сұрағын" : "оқу тапсырмасын"} жаса. Әр бөлімде нақты тапсырма, орындау нұсқауы, күтілетін жауап, түсіндірме, бағалау критерийі, дескриптор және ұпай болсын. Тестте нұсқалар мен дұрыс жауапты көрсет. Тапсырмалар формат пен ойлау дағдысы жағынан қайталанбасын.`;
+  const source = form.sourceText?.trim();
+  const sourceInstruction = source
+    ? `Келесі берілген оқу материалын негізгі дереккөз ретінде пайдаланып, оның мазмұнына сәйкес тапсырмалар жаса:\n${source.slice(0, 30000)}`
+    : "Қосымша оқу материалы берілмеген. Пән мен тақырып бойынша өзіңнің тексерілген біліміңе сүйеніп, жасай аласың; оқулықта жоқ фактілерді ойдан шығарма.";
+  const taskType = form.taskType?.trim();
   return [
     "Қазақстан мектебінің мұғаліміне арнап тек сұралған мазмұнды JSON пішімінде жаса.",
     `Мәтін мазмұнын ${language} тілінде жаз.`,
     typeInstruction,
     "Барлық ұсыныс пәнге, сыныпқа, тақырыпқа және оқу мақсатына сай болсын. Тарихи не ғылыми деректі ойдан шығарма; дерек берілмесе, тексеруді мұғалімге ескерт.",
+    taskType ? `Тапсырма форматы: ${taskType}.` : "",
+    sourceInstruction,
     "Шығыстың пішімі: {\"sections\":[{\"title\":\"...\",\"content\":\"...\"}]}. Markdown қоршауын қоспа.",
     `Материал түрі: ${type}. Берілген мәліметтер: ${JSON.stringify(form)}`,
   ].join("\n\n");
@@ -88,15 +97,40 @@ export async function POST(request: Request) {
     const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", type, { count });
 
     try {
-      const text = await createLareperCompletion([
+      const messages: AiMessage[] = [
         { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks", locale) },
         { role: "user", content: promptFor(type, form, count, locale) },
-      ], { json: true, maxTokens: 8192, temperature: 0.3 });
-      if (!text) throw new Error("Lareper бос жауап қайтарды.");
-      const output = outputSchema.parse(JSON.parse(text));
-      if (output.sections.length !== count) {
-        throw new Error(`Күтілгені ${count}, алынғаны ${output.sections.length} материал.`);
+      ] satisfies Parameters<typeof createLareperCompletion>[0];
+      let output: z.infer<typeof outputSchema> | undefined;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const text = await createLareperCompletion(messages, {
+          json: true,
+          maxTokens: 8192,
+          temperature: attempt === 1 ? 0.3 : 0.1,
+        });
+        if (text.trim()) {
+          try {
+            const parsedOutput = parseLareperJsonObject(text);
+            const candidate = outputSchema.parse(parsedOutput);
+            if (candidate.sections.length === count) {
+              output = candidate;
+              break;
+            }
+          } catch {
+            if (attempt === 2) throw new Error("Lareper толық емес немесе жарамсыз JSON қайтарды.");
+          }
+        } else if (attempt === 2) {
+          throw new Error("Lareper бос жауап қайтарды.");
+        }
+        messages.push(
+          { role: "assistant", content: text },
+          {
+            role: "user",
+            content: `Алдыңғы жауапты түзет. Тек ${count} элементі бар {"sections":[{"title":"...","content":"..."}]} JSON объектісін қайтар. Markdown қоспа.`,
+          },
+        );
       }
+      if (!output) throw new Error("Lareper талапқа сай материал жасай алмады.");
       const { error: logError } = await supabase
         .from("ai_usage_logs")
         .update({

@@ -96,6 +96,7 @@ export default function DocumentViewer({ document }: { document: LessonDocument 
       topic: "Тема урока", learningGoal: "Цель обучения", lessonGoal: "Цель урока",
       flow: "Ход урока", stageTime: "Этап / время", teacherAction: "Действия педагога",
       studentAction: "Действия ученика", assessment: "Оценивание", resources: "Ресурсы",
+      descriptors: "Дескрипторы", differentiation: "Дифференциация", reflection: "Рефлексия",
       minutes: "мин", preview: "Просмотр Word", previewTitle: "Предпросмотр документа Word",
       classSuffix: "-й класс", courseSuffix: "-й курс",
     }
@@ -106,6 +107,7 @@ export default function DocumentViewer({ document }: { document: LessonDocument 
       topic: "Сабақ тақырыбы", learningGoal: "Оқу мақсаты", lessonGoal: "Сабақ мақсаты",
       flow: "Сабақтың барысы", stageTime: "Сабақ кезеңі / уақыт", teacherAction: "Педагогтің әрекеті",
       studentAction: "Оқушының әрекеті", assessment: "Бағалау", resources: "Ресурстар",
+      descriptors: "Дескрипторлар", differentiation: "Саралау", reflection: "Рефлексия",
       minutes: "минут", preview: "Word алдын ала қарау", previewTitle: "Word құжатының алдын ала қарауы",
       classSuffix: "-сынып", courseSuffix: "-курс",
     };
@@ -176,7 +178,12 @@ export default function DocumentViewer({ document }: { document: LessonDocument 
                     <th>{stage.phase}<br />{stage.title}<br /><span>{stage.minutes} {labels.minutes}</span></th>
                     <td>{stage.teacherAction}<br /><small>{labels.resources}: {stage.resources}</small></td>
                     <td>{stage.studentAction}</td>
-                    <td>{stage.assessment}</td>
+                    <td>
+                      {stage.assessment}
+                      {stage.descriptors && <><br /><small>{labels.descriptors}: {stage.descriptors}</small></>}
+                      {stage.differentiation && <><br /><small>{labels.differentiation}: {stage.differentiation}</small></>}
+                      {stage.reflection && <><br /><small>{labels.reflection}: {stage.reflection}</small></>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

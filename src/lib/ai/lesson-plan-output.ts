@@ -7,7 +7,10 @@ const stageSchema = z.object({
   teacherAction: z.string().trim().min(1).max(2000),
   studentAction: z.string().trim().min(1).max(2000),
   assessment: z.string().trim().min(1).max(1200),
-  resources: z.string().max(500),
+  descriptors: z.string().trim().max(1200).optional().default(""),
+  differentiation: z.string().trim().max(1200).optional().default(""),
+  reflection: z.string().trim().max(1200).optional().default(""),
+  resources: z.string().trim().max(500).optional().default(""),
 });
 
 export const lessonPlanOutputSchema = z.object({

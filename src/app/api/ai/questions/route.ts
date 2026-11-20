@@ -5,6 +5,8 @@ import {
   getAiRuntimeStatus,
   lareperErrorMessage,
   LareperError,
+  parseLareperJsonObject,
+  type AiMessage,
 } from "@/lib/ai/lareper";
 import { startAiUsage } from "@/lib/ai/rate-limit";
 import { quizQuestionSchema, quizSetupSchema } from "@/lib/education";
@@ -27,10 +29,15 @@ function buildPrompt(setup: z.infer<typeof quizSetupSchema>, locale: "kk" | "ru"
     `Оқу мақсаты: ${setup.learningObjective}. Қиындық: ${setup.difficulty}. Ұпай: әр сұраққа ${setup.pointsPerQuestion}.`,
     `Сұрақ түрлері тек мына тізімнен: ${setup.questionTypes.join(", ")}.`,
     "Әр сұрақта тақырыпқа сай prompt, type, options, correctAnswers, explanation, difficulty, points, evidence және sourceName болсын.",
-    "Дұрыс жауаптардың барлығы мен дәлел мәтіні берілген sourceText-тен алынуы немесе сол дерекпен тікелей расталуы керек. Дереккөзге сәйкес келмейтін жауап, дата не факт қоспа.",
-    "Бір сұрақты бірнеше рет қайталама. Әр сұрақтың prompt өрісінде тақырып атауы болсын. Дәлелді материалдан алынған сөзбе-сөз қысқа үзіндімен келтір.",
+    setup.sourceText.trim()
+      ? "Дұрыс жауаптардың барлығы мен дәлел мәтіні берілген sourceText-тен алынуы немесе сол дерекпен тікелей расталуы керек."
+      : "Оқу материалы берілмеген. Сұрақтар тек пән, тақырып және оқу мақсатына сүйеніп жасалсын; тексерілмеген фактілер мен дерексіз дәлелдер қоспа.",
+    "Бір сұрақты бірнеше рет қайталама. Әр сұрақтың prompt өрісінде тақырып атауы болсын.",
+    setup.sourceText.trim()
+      ? "Дәлелді материалдан алынған сөзбе-сөз қысқа үзіндімен келтір."
+      : "Материал жоқ болса, evidence өрісіне тақырып бойынша тексеруге арналған қысқа түсіндірмені жаз.",
     "Шығысты тек JSON түрінде бер: {\"questions\":[{\"id\":\"q-1\",\"type\":\"...\",\"prompt\":\"...\",\"options\":[],\"correctAnswers\":[\"...\"],\"explanation\":\"...\",\"difficulty\":\"Орташа\",\"points\":1,\"evidence\":\"...\",\"sourceName\":\"...\"}]}. Markdown қоршауын қоспа.",
-    `Оқу материалы:\n${setup.sourceText.slice(0, 30000)}`,
+    setup.sourceText.trim() ? `Оқу материалы:\n${setup.sourceText.slice(0, 30000)}` : "",
   ].join("\n\n");
 }
 
@@ -56,32 +63,55 @@ export async function POST(request: Request) {
     if (!parsedSetup.success) throw new ApiError(parsedSetup.error.issues[0]?.message || "Тест деректерін тексеріңіз.", 400);
     const setup = parsedSetup.data;
     const locale = await getProfileLocale(supabase, user.id);
-    if (setup.sourceText.trim().length < 160) {
-      throw new ApiError("Нақты сұрақ құрастыру үшін кемінде 160 таңбалық оқу материалын енгізіңіз.", 400);
-    }
-    const sourceWords = setup.topic.toLocaleLowerCase("kk").split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 5);
-    const sourceText = setup.sourceText.toLocaleLowerCase("kk");
-    if (sourceWords.length && !sourceWords.some((word) => sourceText.includes(word))) {
-      throw new ApiError("Оқу материалынан тақырыпқа қатысты сөз табылмады. Тақырыпты не дереккөзді тексеріңіз.", 400);
-    }
 
     const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", "questions", {
       count: setup.questionCount,
     });
 
     try {
-      const text = await createLareperCompletion([
+      const messages: AiMessage[] = [
         { role: "system", content: getAiSystemInstruction("tasks", locale) },
         { role: "user", content: buildPrompt(setup, locale) },
-      ], { json: true, maxTokens: 8192, temperature: 0.2 });
-      if (!text) throw new Error("Lareper бос жауап қайтарды.");
-      const output = outputSchema.parse(JSON.parse(text));
-      if (output.questions.length !== setup.questionCount) {
-        throw new QuestionGenerationError(`Күтілгені ${setup.questionCount}, алынғаны ${output.questions.length} сұрақ.`);
+      ] satisfies Parameters<typeof createLareperCompletion>[0];
+      let output: z.infer<typeof outputSchema> | undefined;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const text = await createLareperCompletion(messages, {
+          json: true,
+          maxTokens: 8192,
+          temperature: attempt === 1 ? 0.2 : 0.1,
+        });
+        let candidate: z.infer<typeof outputSchema> | undefined;
+        if (text.trim()) {
+          try {
+            candidate = outputSchema.parse(parseLareperJsonObject(text));
+          } catch {
+            candidate = undefined;
+          }
+        }
+        if (
+          candidate &&
+          candidate.questions.length === setup.questionCount &&
+          new Set(candidate.questions.map((question) => question.prompt.trim().toLocaleLowerCase("kk"))).size === candidate.questions.length
+        ) {
+          output = candidate;
+          break;
+        }
+        if (attempt === 2) {
+          throw candidate
+            ? new QuestionGenerationError(candidate.questions.length !== setup.questionCount
+              ? `Күтілгені ${setup.questionCount}, алынғаны ${candidate.questions.length} сұрақ.`
+              : "Сұрақтар қайталанады. Қайта көріңіз.")
+            : new Error("Lareper толық емес немесе жарамсыз JSON қайтарды.");
+        }
+        messages.push(
+          { role: "assistant", content: text },
+          {
+            role: "user",
+            content: `Алдыңғы жауапты түзет. Тек ${setup.questionCount} бірегей сұрақ бар {"questions":[...]} JSON объектісін қайтар. Markdown қоспа.`,
+          },
+        );
       }
-      if (new Set(output.questions.map((question) => question.prompt.trim().toLocaleLowerCase("kk"))).size !== output.questions.length) {
-        throw new QuestionGenerationError("Сұрақтар қайталанады. Қайта көріңіз.");
-      }
+      if (!output) throw new Error("Lareper талапқа сай сұрақ жасай алмады.");
       const questions = validateSourceQuestions(output.questions, setup);
       const { error: logError } = await supabase
         .from("ai_usage_logs")

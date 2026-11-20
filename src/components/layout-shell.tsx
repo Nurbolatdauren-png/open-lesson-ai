@@ -12,10 +12,21 @@ interface LayoutShellProps {
 
 const COLLAPSE_KEY = "ustazlab:sidebar-collapsed";
 
-const bareRoutes = ["/", "/support-project", "/login", "/register", "/forgot-password", "/reset-password"];
+const bareRoutes = [
+  "/",
+  "/support-project",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/games",
+  "/games/ready",
+  "/games/vowels-consonants",
+];
 
 export default function LayoutShell({ children }: LayoutShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarVisible, setSidebarVisible] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
 
@@ -39,6 +50,16 @@ export default function LayoutShell({ children }: LayoutShellProps) {
     });
   }
 
+  function openSidebar() {
+    setSidebarVisible(true);
+    setSidebarOpen(true);
+  }
+
+  function closeSidebar() {
+    setSidebarOpen(false);
+    setSidebarVisible(false);
+  }
+
   // Закрытие мобильного меню при переходе: производное состояние
   const [prevPathname, setPrevPathname] = useState(pathname);
   if (pathname !== prevPathname) {
@@ -56,35 +77,42 @@ export default function LayoutShell({ children }: LayoutShellProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [sidebarOpen]);
 
-  if (bareRoutes.includes(pathname) || pathname.startsWith("/join/")) {
+  if (
+    bareRoutes.includes(pathname) ||
+    pathname.startsWith("/join/") ||
+    pathname.startsWith("/games/play/")
+  ) {
     return <>{children}</>;
   }
 
-  const sidebarWidth = collapsed ? 76 : 264;
+  const sidebarWidth = !sidebarVisible ? 0 : collapsed ? 76 : 264;
 
   return (
     <div className="app-shell min-h-dvh" style={{ background: "var(--color-bg)" }}>
       {sidebarOpen && (
         <div
           className="app-overlay fixed inset-0 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setSidebarOpen(false);
+          }}
           aria-hidden
         />
       )}
 
-      <Sidebar
+      {sidebarVisible && <Sidebar
         isOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        onClose={closeSidebar}
         collapsed={collapsed}
         onToggleCollapse={toggleCollapse}
-      />
+      />}
 
       <div
         className="app-main-column relative z-[1] min-h-dvh transition-[padding] duration-200 ease-out"
         style={{ paddingLeft: 0 }}
         data-sidebar-width={sidebarWidth}
       >
-        <Header onMenuClick={() => setSidebarOpen(true)} />
+        <Header onMenuClick={openSidebar} />
         <main className="relative px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>

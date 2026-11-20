@@ -174,9 +174,11 @@ function verifyQuestions(questions: QuizQuestion[], setup: QuizSetup, sourceText
     if (!question.prompt.toLocaleLowerCase("kk").includes(setup.topic.toLocaleLowerCase("kk"))) {
       throw new QuestionGenerationError("Сапа тексеруі сұрақ тақырыбының сәйкес еместігін анықтады.");
     }
-    const evidenceParts = question.evidence.split("\n").map(normalizeText).filter(Boolean);
-    if (evidenceParts.some((evidence) => !source.includes(evidence))) {
-      throw new QuestionGenerationError("Сапа тексеруі сұрақ дәлелінің жүктелген материалдан алынбағанын анықтады.");
+    if (source) {
+      const evidenceParts = question.evidence.split("\n").map(normalizeText).filter(Boolean);
+      if (evidenceParts.some((evidence) => !source.includes(evidence))) {
+        throw new QuestionGenerationError("Сапа тексеруі сұрақ дәлелінің жүктелген материалдан алынбағанын анықтады.");
+      }
     }
     const optionIds = new Set(question.options.map((option) => option.id));
     if (question.type !== "Қысқа жауап" && question.type !== "Бос орынды толтыру" && question.type !== "Сәйкестендіру") {
@@ -221,9 +223,6 @@ export function validateSourceQuestions(
   rawSetup: QuizSetup,
 ) {
   const setup = quizSetupSchema.parse(rawSetup);
-  if (setup.sourceText.trim().length < 160) {
-    throw new QuestionGenerationError("Сұрақтарды тексеру үшін оқу материалы жеткіліксіз.");
-  }
   return verifyQuestions(questions, setup, setup.sourceText);
 }
 

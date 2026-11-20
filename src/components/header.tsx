@@ -214,7 +214,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
       className={`app-header sticky top-0 z-30 flex h-[68px] items-center justify-between gap-3 border-b px-3 sm:px-6 lg:px-8 ${scrolled ? "is-scrolled" : ""}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <IconButton label={text.sidebar.menu} onClick={onMenuClick} className="lg:hidden" bordered>
+        <IconButton label={text.sidebar.menu} onClick={onMenuClick} bordered>
           <Menu size={20} />
         </IconButton>
         <div className="min-w-0">

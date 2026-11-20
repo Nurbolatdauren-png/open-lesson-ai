@@ -15,7 +15,6 @@ export type LareperCompletionResult = {
   contentLength: number;
 };
 
-const providerSchema = z.enum(["openai", "anthropic"]);
 const defaultOpenAiBaseUrl = "https://lareper.store/v1";
 const defaultOpenAiModel = "deepseek-v4.1-flash";
 const requestTimeoutMs = 120_000;
@@ -64,12 +63,43 @@ export class LareperConfigurationError extends Error {
   }
 }
 
-function provider(): AiProvider {
-  const parsed = providerSchema.safeParse(process.env.AI_PROVIDER?.trim() || "openai");
-  if (!parsed.success) {
-    throw new LareperConfigurationError("AI_PROVIDER мәні openai немесе anthropic болуы керек.");
+export function parseLareperJsonObject(content: string): unknown {
+  let candidate = content.trim().replace(/^\uFEFF/, "");
+  const fenced = candidate.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced?.[1]) candidate = fenced[1].trim();
+
+  const start = candidate.indexOf("{");
+  if (start < 0) throw new SyntaxError("JSON object not found");
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < candidate.length; index += 1) {
+    const character = candidate[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === "\"") inString = false;
+      continue;
+    }
+    if (character === "\"") inString = true;
+    else if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return JSON.parse(candidate.slice(start, index + 1));
+      }
+    }
   }
-  return parsed.data;
+  throw new SyntaxError("Incomplete JSON object");
+}
+
+function provider(): AiProvider {
+  const configured = process.env.AI_PROVIDER?.trim();
+  if (configured && configured !== "openai") {
+    throw new LareperConfigurationError("Тек OpenAI-compatible Lareper конфигурациясы қолданылады.");
+  }
+  return "openai";
 }
 
 function getBaseUrl(selectedProvider: AiProvider) {
@@ -94,13 +124,10 @@ function getBaseUrl(selectedProvider: AiProvider) {
 }
 
 function getModel(selectedProvider: AiProvider) {
-  const model = selectedProvider === "openai"
-    ? process.env.OPENAI_MODEL?.trim() || defaultOpenAiModel
-    : process.env.ANTHROPIC_MODEL?.trim();
-  if (!model) {
-    throw new LareperConfigurationError("Anthropic режимі үшін сатушы растаған ANTHROPIC_MODEL мәнін енгізіңіз.");
+  if (selectedProvider !== "openai") {
+    throw new LareperConfigurationError("Тек OpenAI-compatible Lareper конфигурациясы қолданылады.");
   }
-  return model;
+  return defaultOpenAiModel;
 }
 
 function getApiKey(selectedProvider: AiProvider) {

@@ -8,7 +8,10 @@ import {
   createLareperCompletionWithMetadata,
   LareperCompletionError,
   LareperError,
+  parseLareperJsonObject,
 } from "../src/lib/ai/lareper.ts";
+import { quizSetupSchema } from "../src/lib/education.ts";
+import { validateSourceQuestions } from "../src/lib/question-generator.ts";
 
 const originalFetch = globalThis.fetch;
 const originalEnvironment = {
@@ -20,11 +23,11 @@ const originalEnvironment = {
 
 function validStages() {
   return [
-    { phase: "Сабақтың басы", title: "Қызығушылықты ояту", minutes: 5, teacherAction: "Тақырыпқа кіріспе сұрақ қояды.", studentAction: "Болжамын айтады.", assessment: "Ауызша жауапты бақылайды.", resources: "Тақта" },
-    { phase: "Сабақтың ортасы", title: "Жаңа ұғым", minutes: 10, teacherAction: "Ұғымды түсіндіреді.", studentAction: "Мысалды талдайды.", assessment: "Түсіну сұрақтары.", resources: "Оқулық" },
-    { phase: "Сабақтың ортасы", title: "Жұптық тапсырма", minutes: 10, teacherAction: "Жұптарға тапсырма береді.", studentAction: "Жауапты бірге құрастырады.", assessment: "Дескриптор бойынша тексереді.", resources: "Карточка" },
-    { phase: "Сабақтың соңы", title: "Бекіту", minutes: 10, teacherAction: "Қорытынды тапсырма ұсынады.", studentAction: "Негізгі ойды жазады.", assessment: "Жауаптарды жинақтайды.", resources: "Дәптер" },
-    { phase: "Сабақтың соңы", title: "Рефлексия", minutes: 10, teacherAction: "Рефлексия сұрағын қояды.", studentAction: "Өз оқуын бағалайды.", assessment: "Өзін-өзі бағалау.", resources: "" },
+    { phase: "Сабақтың басы", title: "Қызығушылықты ояту", minutes: 5, teacherAction: "Тақырыпқа кіріспе сұрақ қояды.", studentAction: "Болжамын айтады.", assessment: "Ауызша жауапты бақылайды.", descriptors: "Тақырыпқа қатысты болжам айтады және сұрақ қояды.", differentiation: "Қолдау үшін тірек сөздер, кеңейту үшін мысал сұралады.", reflection: "Бүгінгі болжамы мен алдыңғы білімін салыстырады.", resources: "Тақта" },
+    { phase: "Сабақтың ортасы", title: "Жаңа ұғым", minutes: 10, teacherAction: "Ұғымды түсіндіреді.", studentAction: "Мысалды талдайды.", assessment: "Түсіну сұрақтары.", descriptors: "Ұғымды дұрыс атайды және мысалдан негізгі белгіні анықтайды.", differentiation: "Қолдау үлгісі және күрделірек мысал нұсқасы ұсынылады.", reflection: "Ұғымды өз сөзімен түсіндіріп, түсініксіз тұсты белгілейді.", resources: "Оқулық" },
+    { phase: "Сабақтың ортасы", title: "Жұптық тапсырма", minutes: 10, teacherAction: "Жұптарға тапсырма береді.", studentAction: "Жауапты бірге құрастырады.", assessment: "Дескриптор бойынша тексереді.", descriptors: "Жауапты дәлелмен негіздейді және жұптасының пікірін бағалайды.", differentiation: "Тірек қадамдары және қосымша талдау тапсырмасы беріледі.", reflection: "Жұпта ең пайдалы ойды және келесі қадамды айтады.", resources: "Карточка" },
+    { phase: "Сабақтың соңы", title: "Бекіту", minutes: 10, teacherAction: "Қорытынды тапсырма ұсынады.", studentAction: "Негізгі ойды жазады.", assessment: "Жауаптарды жинақтайды.", descriptors: "Негізгі ұғымды анықтайды және жауабын бір дәлелмен негіздейді.", differentiation: "Қысқа сөйлем үлгісі немесе кеңейтілген қорытынды нұсқасы беріледі.", reflection: "Оқу мақсатына жеткендігін және сұрағын нақты жазады.", resources: "Дәптер" },
+    { phase: "Сабақтың соңы", title: "Рефлексия", minutes: 10, teacherAction: "Рефлексия сұрағын қояды.", studentAction: "Өз оқуын бағалайды.", assessment: "Өзін-өзі бағалау.", descriptors: "Бір ілгерілеу және бір келесі қадамды нақты атайды.", differentiation: "Тірек сөйлем немесе ауызша рефлексия нұсқасы ұсынылады.", reflection: "Бүгін білдім және келесі сабақта қарастырамын пункттерін толтырады.", resources: "" },
   ];
 }
 
@@ -60,6 +63,14 @@ test("JSON in a Markdown fence and surrounding prose is extracted", () => {
   assert.equal(validateLessonPlanOutput(output, "stop", 45).stages.length, 5);
 });
 
+test("shared Lareper JSON parser removes Markdown fences and surrounding prose", () => {
+  const value = { sections: [{ title: "Кіріспе", content: "Қысқаша мазмұн" }] };
+  assert.deepEqual(
+    parseLareperJsonObject(`Нәтиже:\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``),
+    value,
+  );
+});
+
 test("empty, malformed, and truncated JSON are classified as parse errors", () => {
   for (const output of ["", "{bad json}", "{\"stages\":["]) {
     assert.throws(
@@ -76,6 +87,41 @@ test("missing required stage fields are rejected by the existing schema", () => 
     () => validateLessonPlanOutput(JSON.stringify({ stages }), "stop", 45),
     (error) => error instanceof LessonOutputProblem && error.kind === "schema",
   );
+});
+
+test("descriptors, differentiation, and reflection are optional so a complete stage is not rejected", () => {
+  const stages = validStages();
+  delete stages[0].reflection;
+  const result = validateLessonPlanOutput(JSON.stringify({ stages }), "stop", 45);
+  assert.equal(result.stages[0].reflection, "");
+});
+
+test("test questions can be validated without a source document", () => {
+  const setup = quizSetupSchema.parse({
+    title: "Галогендер",
+    subject: "Биология",
+    grade: "9",
+    topic: "Галогендер",
+    learningObjective: "Галогендердің қасиеттерін түсінеді",
+    questionCount: 1,
+    difficulty: "Орташа",
+    timeLimitSeconds: 600,
+    questionTypes: ["Бір дұрыс жауап"],
+    pointsPerQuestion: 1,
+  });
+  const questions = validateSourceQuestions([{
+    id: "q-1",
+    type: "Бір дұрыс жауап",
+    prompt: "Галогендер тақырыбында олардың ортақ қасиетін көрсетіңіз.",
+    options: [{ id: "A", text: "Белсенді металдар" }, { id: "B", text: "Белсенді бейметалдар" }],
+    correctAnswers: ["B"],
+    explanation: "Галогендер активті бейметалдарға жатады.",
+    difficulty: "Орташа",
+    points: 1,
+    evidence: "Пән бойынша негізделген қысқаша дәлел.",
+    sourceName: "",
+  }], setup);
+  assert.equal(questions.length, 1);
 });
 
 test("duration and all three lesson phases remain quality requirements", () => {
@@ -158,4 +204,5 @@ test("timeouts propagate instead of becoming successful empty outputs", async ()
     (error) => error instanceof DOMException && error.name === "TimeoutError",
   );
 });
+
 

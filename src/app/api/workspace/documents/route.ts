@@ -3,6 +3,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import { ApiError, errorResponse, requireUser } from "@/lib/supabase/auth";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { createUserNotification } from "@/lib/supabase/notifications";
+import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
 
 const projectSchema = z.object({
   id: z.uuid(),
@@ -30,7 +31,16 @@ export async function GET() {
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false })
       .limit(500);
-    if (error) throw new ApiError("Құжаттарды жүктеу мүмкін болмады. Supabase migration/RLS баптауын тексеріңіз.", 503);
+    if (error) {
+      logSafeError("Supabase user_documents select failed", error, {
+        operation: "user_documents.select",
+        httpStatus: 503,
+      });
+      throw new ApiError(
+        supabaseFailureMessage(error, "Құжаттарды жүктеу мүмкін болмады. Supabase migration/RLS баптауын тексеріңіз."),
+        503,
+      );
+    }
     return Response.json({ documents: data });
   } catch (error) {
     return errorResponse(error);
