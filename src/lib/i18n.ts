@@ -1,5 +1,121 @@
 export type Locale = "kk" | "ru";
 
+type GamesTranslation = {
+  nav: string;
+  hubTitle: string;
+  hubSubtitle: string;
+  createCardTitle: string;
+  createCardBody: string;
+  createCardCta: string;
+  readyCardTitle: string;
+  readyCardBody: string;
+  readyCardCta: string;
+  readyTitle: string;
+  readySubtitle: string;
+  vowelsTitle: string;
+  vowelsDesc: string;
+  play: string;
+  createTitle: string;
+  createSubtitle: string;
+  gameType: string;
+  gameName: string;
+  gameNamePlaceholder: string;
+  grade: string;
+  category: string;
+  wordCount: string;
+  prepareWords: string;
+  preparingWords: string;
+  preview: string;
+  previewHint: string;
+  addWord: string;
+  addWordPlaceholder: string;
+  edit: string;
+  remove: string;
+  replace: string;
+  save: string;
+  saved: string;
+  copyLink: string;
+  linkCopied: string;
+  copyFailed: string;
+  delete: string;
+  deleteConfirm: string;
+  deleteConfirmBody: string;
+  cancel: string;
+  confirmDelete: string;
+  myGames: string;
+  myGamesEmpty: string;
+  myGamesEmptyHint: string;
+  loading: string;
+  loadError: string;
+  saveError: string;
+  deleteError: string;
+  generateError: string;
+  notFound: string;
+  notFoundHint: string;
+  backToGames: string;
+  gameTitle: string;
+  progress: string;
+  legendVowel: string;
+  legendConsonant: string;
+  instruction: string;
+  check: string;
+  fillAll: string;
+  correct: string;
+  hasErrors: string;
+  fix: string;
+  nextWord: string;
+  finish: string;
+  result: string;
+  stars: string;
+  wordLabel: string;
+  aiUnavailable: string;
+  correctWords: string;
+  totalWords: string;
+  percent: string;
+  playAgain: string;
+  otherGame: string;
+  fullscreen: string;
+  exitFullscreen: string;
+  vowel: string;
+  consonant: string;
+  reset: string;
+  letterAria: string;
+  letterAriaColored: string;
+  defaultTitle: string;
+  invalidWord: string;
+  invalidWordHint: string;
+  emojiPicker: string;
+  wordsReady: string;
+  loginToSave: string;
+  loginToSaveHint: string;
+  loginToCreate: string;
+  publicLink: string;
+  createdOn: string;
+  wordsCount: string;
+  classLabel: string;
+  wordEdited: string;
+  wordRemoved: string;
+  wordReplaced: string;
+  wordAdded: string;
+  maxWords: string;
+  categories: {
+    mixed: string;
+    animals: string;
+    fruits: string;
+    school: string;
+    nature: string;
+    food: string;
+    transport: string;
+    home: string;
+  };
+  grades: {
+    grade1: string;
+    grade2: string;
+    grade3: string;
+    grade4: string;
+  };
+};
+
 type TranslationSet = {
   language: {
     kazakh: string;
@@ -16,6 +132,7 @@ type TranslationSet = {
     tasks: string;
     quiz: string;
     questions: string;
+    games: string;
     projects: string;
     workspace: string;
     support: string;
@@ -138,6 +255,7 @@ type TranslationSet = {
     supportBody: string;
     footer: string;
   };
+  games: GamesTranslation;
   projectSupport: {
     back: string;
     eyebrow: string;
@@ -171,6 +289,7 @@ export const translations: Record<Locale, TranslationSet> = {
       tasks: "Тапсырма құрастыру",
       quiz: "Тест жасау",
       questions: "Сұрақтар мен жауаптар",
+      games: "Ойындар",
       projects: "Менің жобаларым",
       workspace: "Жұмыс кеңістігі",
       support: "Қолдау орталығы",
@@ -310,6 +429,121 @@ export const translations: Record<Locale, TranslationSet> = {
       supportBody: "Ұсыныс, пікір немесе жобаға қолдау көрсету жолдарын қараңыз.",
       footer: "Оқу материалдарын жоспарлауға арналған жұмыс кеңістігі.",
     },
+    games: {
+      nav: "Ойындар",
+      hubTitle: "Ойындар",
+      hubSubtitle: "Сыныбыңызға арналған интерактивті білім беру ойындары.",
+      createCardTitle: "Ойын құру",
+      createCardBody: "Сыныбыңызға арналған интерактивті ойын жасаңыз.",
+      createCardCta: "Ойын құру",
+      readyCardTitle: "Дайын ойындар",
+      readyCardBody: "Дайын білім беру ойындарын таңдаңыз және ойнаңыз.",
+      readyCardCta: "Ойындарды көру",
+      readyTitle: "Дайын ойындар",
+      readySubtitle: "Дайын білім беру ойындарын таңдаңыз және ойнаңыз.",
+      vowelsTitle: "Дауысты және дауыссыз дыбыстар",
+      vowelsDesc: "Сөздің әр әрпіне дұрыс түсті таңда: қызыл – дауысты, көк – дауыссыз.",
+      play: "Ойнау",
+      createTitle: "Ойын құру",
+      createSubtitle: "Сөздерді дайындап, тексеріп, сыныбыңызбен бөлісіңіз.",
+      gameType: "Ойын түрі",
+      gameName: "Ойын атауы",
+      gameNamePlaceholder: "Атауын енгізіңіз (міндетті емес)",
+      grade: "Сынып",
+      category: "Санат",
+      wordCount: "Сөз саны",
+      prepareWords: "Сөздерді дайындау",
+      preparingWords: "Сөздер дайындалуда...",
+      preview: "Сөздерді алдын ала қарау",
+      previewHint: "Сақтамас бұрын барлық сөзді тексеріңіз. Қажет болса, өңдеңіз немесе ауыстырыңыз.",
+      addWord: "Сөз қосу",
+      addWordPlaceholder: "Жаңа сөз (қазақша)",
+      edit: "Өңдеу",
+      remove: "Жою",
+      replace: "Ауыстыру",
+      save: "Сақтау",
+      saved: "Ойын сақталды.",
+      copyLink: "Сілтемені көшіру",
+      linkCopied: "Сілтеме көшірілді.",
+      copyFailed: "Сілтемені көшіру мүмкін болмады.",
+      delete: "Жою",
+      deleteConfirm: "Ойынды жою керек пе?",
+      deleteConfirmBody: "Бұл әрекетті қайтару мүмкін емес. Ойын сілтемесі де жұмысын тоқтатады.",
+      cancel: "Болдырмау",
+      confirmDelete: "Иә, жою",
+      myGames: "Менің ойындарым",
+      myGamesEmpty: "Сақталған ойын әзірге жоқ",
+      myGamesEmptyHint: "Алғашқы ойыныңызды жасап, сақтаңыз.",
+      loading: "Жүктелуде...",
+      loadError: "Ойындарды жүктеу мүмкін болмады. Қайта көріңіз.",
+      saveError: "Ойынды сақтау мүмкін болмады. Қайта көріңіз.",
+      deleteError: "Ойынды жою мүмкін болмады. Қайта көріңіз.",
+      generateError: "Сөздерді дайындау мүмкін болмады. Қайта көріңіз.",
+      notFound: "Ойын табылмады",
+      notFoundHint: "Сілтеме ескірген немесе ойын жабылған. Мұғалімнен жаңа сілтеме сұраңыз.",
+      backToGames: "Ойындарға оралу",
+      gameTitle: "Дыбыстың түсін таңда",
+      progress: "Прогресс",
+      legendVowel: "Қызыл – дауысты",
+      legendConsonant: "Көк – дауыссыз",
+      instruction: "Әріпті басып түсін ауыстыр",
+      check: "Тексеру",
+      fillAll: "Барлық әріпті бояңыз",
+      correct: "Дұрыс! Тамаша!",
+      hasErrors: "Қателер бар. Түзетіп көр",
+      fix: "Түзету",
+      nextWord: "Келесі сөз",
+      finish: "Нәтижені көру",
+      result: "Нәтиже",
+      stars: "Жұлдыздар",
+      wordLabel: "Сөз",
+      aiUnavailable: "Сөздер дайын банкадан алынды.",
+      correctWords: "Дұрыс сөздер",
+      totalWords: "Барлық сөздер",
+      percent: "Дұрыс жауаптар",
+      playAgain: "Қайта ойнау",
+      otherGame: "Басқа ойын",
+      fullscreen: "Толық экран",
+      exitFullscreen: "Экраннан шығу",
+      vowel: "дауысты",
+      consonant: "дауыссыз",
+      reset: "Қалпына келтіру",
+      letterAria: "әріп, түс таңдалмаған",
+      letterAriaColored: "әріп, түс таңдалған",
+      defaultTitle: "Дауысты және дауыссыз дыбыстар",
+      invalidWord: "Бұл сөз жарамсыз",
+      invalidWordHint: "Тек қазақ кириллицасымен жазыңыз: бос орын, сан, ь және ъ болмауы керек.",
+      emojiPicker: "Эмодзи таңдау",
+      wordsReady: "Сөздер дайын!",
+      loginToSave: "Сақтау үшін аккаунтқа кіріңіз",
+      loginToSaveHint: "Ойынды сақтап, сілтемемен бөлісу үшін мұғалім аккаунты қажет.",
+      loginToCreate: "Ойын құру үшін мұғалім аккаунтына кіріңіз.",
+      publicLink: "Ашық сілтеме",
+      createdOn: "Құрылған күні",
+      wordsCount: "сөз",
+      classLabel: "сынып",
+      wordEdited: "Сөз өзгертілді.",
+      wordRemoved: "Сөз жойылды.",
+      wordReplaced: "Сөз ауыстырылды.",
+      wordAdded: "Сөз қосылды.",
+      maxWords: "Ең көбі 20 сөз қосуға болады.",
+      categories: {
+        mixed: "Аралас",
+        animals: "Жануарлар",
+        fruits: "Жемістер мен көкөністер",
+        school: "Мектеп",
+        nature: "Табиғат",
+        food: "Тағам",
+        transport: "Көлік",
+        home: "Үй мен отбасы",
+      },
+      grades: {
+        grade1: "1-сынып",
+        grade2: "2-сынып",
+        grade3: "3-сынып",
+        grade4: "4-сынып",
+      },
+    },
     projectSupport: {
       back: "Басты бет",
       eyebrow: "Жобаға қолдау",
@@ -341,6 +575,7 @@ export const translations: Record<Locale, TranslationSet> = {
       tasks: "Создать задание",
       quiz: "Создать тест",
       questions: "Вопросы и ответы",
+      games: "Игры",
       projects: "Мои проекты",
       workspace: "Рабочее пространство",
       support: "Поддержка",
@@ -479,6 +714,121 @@ export const translations: Record<Locale, TranslationSet> = {
       supportTitle: "Поддержать проект",
       supportBody: "Посмотрите способы поддержки проекта или отправьте обратную связь.",
       footer: "Рабочее пространство для планирования учебных материалов.",
+    },
+    games: {
+      nav: "Игры",
+      hubTitle: "Игры",
+      hubSubtitle: "Интерактивные образовательные игры для вашего класса.",
+      createCardTitle: "Создать игру",
+      createCardBody: "Создайте интерактивную игру для своего класса.",
+      createCardCta: "Создать игру",
+      readyCardTitle: "Готовые игры",
+      readyCardBody: "Выбирайте и запускайте готовые образовательные игры.",
+      readyCardCta: "Смотреть игры",
+      readyTitle: "Готовые игры",
+      readySubtitle: "Выбирайте и запускайте готовые образовательные игры.",
+      vowelsTitle: "Гласные и согласные звуки",
+      vowelsDesc: "Выбери правильный цвет для каждой буквы слова: красный – гласная, синий – согласная.",
+      play: "Играть",
+      createTitle: "Создать игру",
+      createSubtitle: "Подготовьте слова, проверьте их и поделитесь с классом.",
+      gameType: "Тип игры",
+      gameName: "Название игры",
+      gameNamePlaceholder: "Введите название (необязательно)",
+      grade: "Класс",
+      category: "Категория",
+      wordCount: "Количество слов",
+      prepareWords: "Подготовить слова",
+      preparingWords: "Готовим слова...",
+      preview: "Предпросмотр слов",
+      previewHint: "Проверьте все слова перед сохранением. При необходимости отредактируйте или замените.",
+      addWord: "Добавить слово",
+      addWordPlaceholder: "Новое слово (по-казахски)",
+      edit: "Редактировать",
+      remove: "Удалить",
+      replace: "Заменить",
+      save: "Сохранить",
+      saved: "Игра сохранена.",
+      copyLink: "Скопировать ссылку",
+      linkCopied: "Ссылка скопирована.",
+      copyFailed: "Не удалось скопировать ссылку.",
+      delete: "Удалить",
+      deleteConfirm: "Удалить игру?",
+      deleteConfirmBody: "Это действие нельзя отменить. Ссылка на игру тоже перестанет работать.",
+      cancel: "Отмена",
+      confirmDelete: "Да, удалить",
+      myGames: "Мои игры",
+      myGamesEmpty: "Сохранённых игр пока нет",
+      myGamesEmptyHint: "Создайте и сохраните свою первую игру.",
+      loading: "Загрузка...",
+      loadError: "Не удалось загрузить игры. Попробуйте снова.",
+      saveError: "Не удалось сохранить игру. Попробуйте снова.",
+      deleteError: "Не удалось удалить игру. Попробуйте снова.",
+      generateError: "Не удалось подготовить слова. Попробуйте снова.",
+      notFound: "Игра не найдена",
+      notFoundHint: "Ссылка устарела или игра закрыта. Попросите учителя прислать новую ссылку.",
+      backToGames: "Вернуться к играм",
+      gameTitle: "Выбери цвет звука",
+      progress: "Прогресс",
+      legendVowel: "Красный – гласная",
+      legendConsonant: "Синий – согласная",
+      instruction: "Нажми на букву, чтобы сменить цвет",
+      check: "Проверить",
+      fillAll: "Раскрась все буквы",
+      correct: "Верно! Отлично!",
+      hasErrors: "Есть ошибки. Попробуй исправить",
+      fix: "Исправить",
+      nextWord: "Следующее слово",
+      finish: "Посмотреть результат",
+      result: "Результат",
+      stars: "Звёзды",
+      wordLabel: "Слово",
+      aiUnavailable: "Слова взяты из готового банка.",
+      correctWords: "Правильные слова",
+      totalWords: "Всего слов",
+      percent: "Правильных ответов",
+      playAgain: "Играть снова",
+      otherGame: "Другая игра",
+      fullscreen: "На весь экран",
+      exitFullscreen: "Выйти из полноэкранного режима",
+      vowel: "гласная",
+      consonant: "согласная",
+      reset: "Сбросить",
+      letterAria: "буква, цвет не выбран",
+      letterAriaColored: "буква, цвет выбран",
+      defaultTitle: "Гласные и согласные звуки",
+      invalidWord: "Это слово не подходит",
+      invalidWordHint: "Пишите только казахской кириллицей: без пробелов, цифр, ь и ъ.",
+      emojiPicker: "Выбрать эмодзи",
+      wordsReady: "Слова готовы!",
+      loginToSave: "Войдите в аккаунт, чтобы сохранить",
+      loginToSaveHint: "Чтобы сохранить игру и поделиться ссылкой, нужен аккаунт учителя.",
+      loginToCreate: "Войдите в аккаунт учителя, чтобы создать игру.",
+      publicLink: "Публичная ссылка",
+      createdOn: "Дата создания",
+      wordsCount: "слов",
+      classLabel: "класс",
+      wordEdited: "Слово изменено.",
+      wordRemoved: "Слово удалено.",
+      wordReplaced: "Слово заменено.",
+      wordAdded: "Слово добавлено.",
+      maxWords: "Можно добавить не более 20 слов.",
+      categories: {
+        mixed: "Смешанная",
+        animals: "Животные",
+        fruits: "Фрукты и овощи",
+        school: "Школа",
+        nature: "Природа",
+        food: "Еда",
+        transport: "Транспорт",
+        home: "Дом и семья",
+      },
+      grades: {
+        grade1: "1 класс",
+        grade2: "2 класс",
+        grade3: "3 класс",
+        grade4: "4 класс",
+      },
     },
     projectSupport: {
       back: "Главная",

@@ -10,6 +10,7 @@ import {
   ListChecks,
   CircleHelp,
   FolderOpen,
+  Gamepad2,
   Settings,
   Sparkles,
   X,
@@ -23,6 +24,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import { brand } from "@/config/brand";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -40,6 +42,7 @@ const menuItems: { key: AppNavigationKey; href: string; icon: LucideIcon }[] = [
   { key: "presentation", href: "/presentation", icon: Presentation },
   { key: "tasks", href: "/tasks", icon: ListChecks },
   { key: "questions", href: "/questions", icon: CircleHelp },
+  { key: "games", href: "/games", icon: Gamepad2 },
   { key: "projects", href: "/projects", icon: FolderOpen },
   { key: "workspace", href: "/workspace", icon: PanelsTopLeft },
   { key: "support", href: "/support", icon: LifeBuoy },
@@ -103,7 +106,7 @@ export default function Sidebar({
 
           <div>
             <h1 className="text-[17px] font-extrabold tracking-tight text-navy">
-              OPEN LESSON
+              {brand.shortName}
             </h1>
 
             <div className="flex items-center gap-1">
@@ -134,19 +137,20 @@ export default function Sidebar({
         <nav className="space-y-1.5">
           {visibleItems.map((item) => {
             const Icon = item.icon;
+            const isActive = pathname === item.href || (item.href === "/games" && pathname.startsWith("/games/"));
 
             return (
               <Link
                 key={item.key}
                 href={item.href}
                 onClick={onClose}
-                aria-current={pathname === item.href ? "page" : undefined}
+                aria-current={isActive ? "page" : undefined}
                 className={`
                   group flex w-full items-center gap-3
                   rounded-xl px-3 py-3 text-left
                   text-[13px] font-semibold transition-all
                   ${
-                    pathname === item.href
+                    isActive
                       ? "bg-[#EDF1E9] text-[#244B36]"
                       : "text-slate-500 hover:bg-slate-50 hover:text-navy"
                   }
@@ -156,7 +160,7 @@ export default function Sidebar({
                   size={19}
                   strokeWidth={2}
                   className={
-                    pathname === item.href
+                    isActive
                       ? "text-[#244B36]"
                       : "text-slate-400 group-hover:text-purple-600"
                   }
@@ -164,7 +168,7 @@ export default function Sidebar({
 
                 <span>{text.appNav[item.key]}</span>
 
-                {pathname === item.href && (
+                {isActive && (
                   <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#78866A]" />
                 )}
               </Link>
@@ -185,7 +189,7 @@ export default function Sidebar({
             </div>
 
             <h3 className="text-sm font-bold text-[#252923]">
-              OPEN LESSON AI
+              {brand.name}
             </h3>
 
             <p className="mt-1 text-[11px] leading-relaxed text-[#777D75]">
@@ -199,7 +203,7 @@ export default function Sidebar({
         </div>
 
         <p className="mt-4 text-center text-[10px] text-slate-400">
-          © 2026 OPEN LESSON AI
+          © 2026 {brand.name}
         </p>
 
       </div>

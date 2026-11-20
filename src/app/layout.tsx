@@ -2,11 +2,17 @@ import type { Metadata } from "next";
 import "./globals.css";
 import LayoutShell from "@/components/layout-shell";
 import { AppProvider } from "@/components/app-provider";
+import { brand } from "@/config/brand";
 
 export const metadata: Metadata = {
-  title: "OPEN LESSON AI — Мұғалімнің AI платформасы",
-  description:
-    "Қазақстан мұғалімдеріне арналған сабақ жоспары мен оқу материалдарын жасау платформасы.",
+  title: brand.seoTitle,
+  description: brand.descriptionKk,
+  openGraph: {
+    title: brand.seoTitle,
+    description: brand.descriptionKk,
+    siteName: brand.name,
+    type: "website",
+  },
 };
 
 export default function RootLayout({

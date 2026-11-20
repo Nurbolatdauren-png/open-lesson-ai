@@ -11,10 +11,19 @@ const publicPages = new Set([
   "/forgot-password",
   "/reset-password",
   "/auth/callback",
+  "/games",
+  "/games/ready",
+  "/games/vowels-consonants",
 ]);
 
 function isPublicQuizApi(pathname: string) {
   return /^\/api\/quiz-sessions\/[A-F0-9]{10}\/(join|answer)$/i.test(pathname);
+}
+
+function isPublicGamesRoute(pathname: string) {
+  return pathname.startsWith("/games/play/") ||
+    pathname.startsWith("/api/games/public/") ||
+    pathname === "/api/games/words";
 }
 
 export async function proxy(request: NextRequest) {
@@ -22,7 +31,8 @@ export async function proxy(request: NextRequest) {
   if (
     publicPages.has(pathname) ||
     pathname.startsWith("/join/") ||
-    isPublicQuizApi(pathname)
+    isPublicQuizApi(pathname) ||
+    isPublicGamesRoute(pathname)
   ) {
     return NextResponse.next();
   }

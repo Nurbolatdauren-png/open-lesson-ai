@@ -46,7 +46,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isPublicRoute = pathname === "/" || pathname === "/support-project" ||
     pathname === "/login" || pathname === "/register" ||
     pathname === "/forgot-password" || pathname === "/reset-password" ||
-    pathname === "/auth/callback" || pathname.startsWith("/join/");
+    pathname === "/auth/callback" || pathname.startsWith("/join/") ||
+    pathname === "/games" || pathname === "/games/ready" ||
+    pathname === "/games/vowels-consonants" || pathname.startsWith("/games/play/");
   const [projects, setProjects] = useState<Project[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [scopeId, setScopeId] = useState<string | null>(null);

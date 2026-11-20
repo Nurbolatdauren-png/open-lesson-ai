@@ -8,6 +8,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import LanguageSwitcher from "@/components/language-switcher";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import { brand } from "@/config/brand";
 
 type AuthMode = "login" | "register" | "forgot" | "reset";
 
@@ -96,7 +97,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
           <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full border border-white/10" />
           <div className="relative flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10"><GraduationCap size={27} /></div>
-            <div><p className="text-sm font-extrabold tracking-wide">OPEN LESSON AI</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-[2px] text-white/60">{text.teacherWorkspace}</p></div>
+            <div><p className="text-sm font-extrabold tracking-wide">{brand.name}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-[2px] text-white/60">{text.teacherWorkspace}</p></div>
           </div>
           <div className="relative max-w-sm">
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold"><Sparkles size={14} /> {text.platformBadge}</div>
@@ -110,7 +111,7 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
           <div className="mb-6 flex justify-end"><LanguageSwitcher /></div>
           <div className="mb-8 flex items-center gap-3 md:hidden">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#244B36] text-white"><GraduationCap size={24} /></div>
-            <div><p className="text-sm font-extrabold text-[#252923]">OPEN LESSON AI</p><p className="text-[10px] uppercase tracking-[1.7px] text-slate-400">{text.teacherWorkspace}</p></div>
+            <div><p className="text-sm font-extrabold text-[#252923]">{brand.name}</p><p className="text-[10px] uppercase tracking-[1.7px] text-slate-400">{text.teacherWorkspace}</p></div>
           </div>
           <div className="mb-8">
             <h2 className="text-3xl font-extrabold tracking-tight text-[#252923]">{content.title}</h2>

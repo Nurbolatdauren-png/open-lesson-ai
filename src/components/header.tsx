@@ -9,6 +9,7 @@ import { useApp } from "@/components/app-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import LanguageSwitcher from "@/components/language-switcher";
 import { translations } from "@/lib/i18n";
+import { brand } from "@/config/brand";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -57,6 +58,10 @@ export default function Header({ onMenuClick }: HeaderProps) {
     "/tasks": text.appNav.tasks,
     "/quiz": text.appNav.quiz,
     "/questions": text.appNav.questions,
+    "/games": text.appNav.games,
+    "/games/create": text.games.createTitle,
+    "/games/ready": text.games.readyTitle,
+    "/games/vowels-consonants": text.games.vowelsTitle,
     "/projects": text.appNav.projects,
     "/workspace": text.appNav.workspace,
     "/support": text.appNav.support,
@@ -174,7 +179,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
       <div className="flex min-w-0 items-center gap-4">
         <button onClick={onMenuClick} className="rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50 lg:hidden" aria-label="Мәзірді ашу"><Menu size={21} /></button>
         <div className="hidden shrink-0 sm:block">
-          <p className="text-xs font-medium text-slate-400">OPEN LESSON AI / {text.header.workspace}</p>
+          <p className="text-xs font-medium text-slate-400">{brand.name} / {text.header.workspace}</p>
           <h2 className="mt-0.5 text-sm font-bold text-navy">{pageTitle}</h2>
         </div>
         <form onSubmit={searchProjects} className="relative hidden w-[240px] md:block lg:ml-8 lg:w-[320px]">

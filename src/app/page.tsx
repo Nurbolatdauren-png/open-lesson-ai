@@ -15,6 +15,7 @@ import {
 import LanguageSwitcher from "@/components/language-switcher";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import { brand } from "@/config/brand";
 
 export default function LandingPage() {
   const { locale } = useApp();
@@ -23,12 +24,12 @@ export default function LandingPage() {
   return (
     <main className="min-h-screen overflow-hidden bg-[#F7F8F5] text-[#202923]">
       <header className="landing-nav z-50 mx-auto flex w-full max-w-[1320px] items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-12">
-        <Link href="/" className="flex items-center gap-3" aria-label="OPEN LESSON AI">
+        <Link href="/" className="flex items-center gap-3" aria-label={brand.name}>
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#244B36] text-white shadow-lg shadow-[#244B36]/15">
             <GraduationCap size={24} />
           </span>
           <span>
-            <span className="block text-sm font-black tracking-tight">OPEN LESSON AI</span>
+            <span className="block text-sm font-black tracking-tight">{brand.name}</span>
             <span className="block text-[10px] font-semibold uppercase tracking-[1.7px] text-slate-400">Learning workspace</span>
           </span>
         </Link>
@@ -168,7 +169,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t border-[#e9ede7] bg-white">
-        <div className="mx-auto flex max-w-[1320px] flex-col gap-3 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12"><span className="font-extrabold text-slate-700">OPEN LESSON AI</span><span>{text.footer}</span><div className="flex gap-4"><Link href="/login" className="font-semibold hover:text-[#244B36]">{text.nav.login}</Link><Link href="/register" className="font-semibold hover:text-[#244B36]">{text.nav.register}</Link></div></div>
+        <div className="mx-auto flex max-w-[1320px] flex-col gap-3 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8 lg:px-12"><span className="font-extrabold text-slate-700">{brand.name}</span><span>{text.footer}</span><div className="flex gap-4"><Link href="/login" className="font-semibold hover:text-[#244B36]">{text.nav.login}</Link><Link href="/register" className="font-semibold hover:text-[#244B36]">{text.nav.register}</Link></div></div>
       </footer>
     </main>
   );
