@@ -3,12 +3,15 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, GraduationCap, LoaderCircle, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { ArrowLeft, LockKeyhole, Mail, Sparkles } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import LanguageSwitcher from "@/components/language-switcher";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
-import { brand } from "@/config/brand";
+import Logo from "@/components/brand/Logo";
+import { Ornament } from "@/components/ui/feedback";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
 
 type AuthMode = "login" | "register" | "forgot" | "reset";
 
@@ -90,79 +93,134 @@ export default function AuthForm({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <main className="auth-page flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="auth-card grid w-full max-w-5xl overflow-hidden rounded-[28px] border bg-white/90 md:grid-cols-[0.9fr_1.1fr]">
-        <aside className="auth-brand-panel relative hidden min-h-[620px] flex-col justify-between overflow-hidden bg-[#244B36] p-10 text-white md:flex">
-          <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full border border-white/10" />
-          <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full border border-white/10" />
-          <div className="relative flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10"><GraduationCap size={27} /></div>
-            <div><p className="text-sm font-extrabold tracking-wide">{brand.name}</p><p className="mt-1 text-[10px] font-semibold uppercase tracking-[2px] text-white/60">{text.teacherWorkspace}</p></div>
+    <main className="auth-page flex min-h-dvh items-center justify-center px-4 py-8 sm:py-10">
+      <div className="auth-card grid w-full max-w-5xl overflow-hidden rounded-[24px] border md:grid-cols-[0.9fr_1.1fr]">
+        <aside className="auth-brand-panel relative hidden min-h-[600px] flex-col justify-between overflow-hidden p-9 text-white md:flex">
+          <div className="relative">
+            <Logo size={34} tone="light" />
+            <p className="mt-2 text-[11px] font-semibold uppercase tracking-[1.8px]" style={{ color: "rgb(255 255 255 / 0.55)" }}>
+              {text.teacherWorkspace}
+            </p>
           </div>
           <div className="relative max-w-sm">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold"><Sparkles size={14} /> {text.platformBadge}</div>
-            <h1 className="text-4xl font-extrabold leading-tight">{text.heroTitle}</h1>
-            <p className="mt-4 text-sm leading-7 text-white/70">{text.heroBody}</p>
+            <span className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-semibold" style={{ background: "rgb(255 255 255 / 0.1)", color: "rgb(255 255 255 / 0.9)" }}>
+              <Sparkles size={13} aria-hidden /> {text.platformBadge}
+            </span>
+            <h1 className="mt-5 text-[32px] font-extrabold leading-tight tracking-tight">{text.heroTitle}</h1>
+            <p className="mt-4 text-[14px] leading-7" style={{ color: "rgb(255 255 255 / 0.72)" }}>{text.heroBody}</p>
+            <Ornament className="mt-8" width={110} />
           </div>
-          <p className="relative text-xs text-white/45">{text.footer}</p>
+          <p className="relative text-[11px]" style={{ color: "rgb(255 255 255 / 0.45)" }}>{text.footer}</p>
         </aside>
 
-        <section className="flex min-h-[620px] flex-col justify-center p-6 sm:p-10 md:p-12">
-          <div className="mb-6 flex justify-end"><LanguageSwitcher /></div>
-          <div className="mb-8 flex items-center gap-3 md:hidden">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#244B36] text-white"><GraduationCap size={24} /></div>
-            <div><p className="text-sm font-extrabold text-[#252923]">{brand.name}</p><p className="text-[10px] uppercase tracking-[1.7px] text-slate-400">{text.teacherWorkspace}</p></div>
+        <section className="flex min-h-[600px] flex-col justify-center p-6 sm:p-9 md:p-11">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <div className="md:hidden"><Logo size={30} /></div>
+            <div className="ml-auto"><LanguageSwitcher /></div>
           </div>
-          <div className="mb-8">
-            <h2 className="text-3xl font-extrabold tracking-tight text-[#252923]">{content.title}</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">{content.subtitle}</p>
+          <div className="mb-7">
+            <h2 className="text-[26px] font-extrabold tracking-tight sm:text-[30px]" style={{ color: "var(--color-fg)" }}>{content.title}</h2>
+            <p className="mt-2 text-[14px] leading-6" style={{ color: "var(--color-fg-muted)" }}>{content.subtitle}</p>
           </div>
 
           <form onSubmit={submit} className="space-y-4">
             {mode === "register" && (
-              <>
-                <label className="block">
-                  <span className="mb-2 block text-sm font-semibold text-slate-700">{text.fullName}</span>
-                  <input required minLength={2} autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-[#78866A] focus:bg-white focus:ring-4 focus:ring-[#EDF1E9]" placeholder={text.namePlaceholder} />
-                </label>
-              </>
+              <Input
+                label={text.fullName}
+                required
+                minLength={2}
+                autoComplete="name"
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                placeholder={text.namePlaceholder}
+              />
             )}
             {mode !== "reset" && (
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">{text.email}</span>
-                <span className="relative block">
-                  <Mail size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm outline-none transition focus:border-[#78866A] focus:bg-white focus:ring-4 focus:ring-[#EDF1E9]" placeholder="name@example.com" />
-                </span>
-              </label>
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="auth-email">{text.email}<span className="ui-label__req" aria-hidden>*</span></label>
+                <div className="relative">
+                  <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: "var(--color-fg-subtle)" }} aria-hidden />
+                  <input
+                    id="auth-email"
+                    required
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="ui-input"
+                    style={{ paddingLeft: 40 }}
+                    placeholder="name@example.com"
+                  />
+                </div>
+              </div>
             )}
             {(mode === "login" || mode === "register" || mode === "reset") && (
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">{mode === "reset" ? text.newPassword : text.password}</span>
-                <span className="relative block">
-                  <LockKeyhole size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input required minLength={8} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm outline-none transition focus:border-[#78866A] focus:bg-white focus:ring-4 focus:ring-[#EDF1E9]" placeholder={text.passwordHint} />
-                </span>
-              </label>
+              <div className="ui-field">
+                <label className="ui-label" htmlFor="auth-password">
+                  {mode === "reset" ? text.newPassword : text.password}<span className="ui-label__req" aria-hidden>*</span>
+                </label>
+                <div className="relative">
+                  <LockKeyhole size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: "var(--color-fg-subtle)" }} aria-hidden />
+                  <input
+                    id="auth-password"
+                    required
+                    minLength={8}
+                    type="password"
+                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className="ui-input"
+                    style={{ paddingLeft: 40 }}
+                    placeholder={text.passwordHint}
+                  />
+                </div>
+              </div>
             )}
-            {mode === "login" && <div className="flex justify-end"><Link href="/forgot-password" className="text-xs font-semibold text-[#244B36] hover:underline">{text.forgotPassword}</Link></div>}
+            {mode === "login" && (
+              <div className="flex justify-end">
+                <Link href="/forgot-password" className="text-[13px] font-semibold hover:underline" style={{ color: "var(--color-accent)" }}>
+                  {text.forgotPassword}
+                </Link>
+              </div>
+            )}
 
-            {errorMessage && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">{errorMessage}</p>}
-            {message && <p role="status" className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800">{message}</p>}
+            {errorMessage && (
+              <p role="alert" className="rounded-[10px] border px-4 py-3 text-[13px] leading-5" style={{ borderColor: "var(--color-danger)", background: "var(--color-danger-soft)", color: "var(--color-danger)" }}>
+                {errorMessage}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="rounded-[10px] border px-4 py-3 text-[13px] leading-6" style={{ borderColor: "var(--color-success)", background: "var(--color-success-soft)", color: "var(--color-success)" }}>
+                {message}
+              </p>
+            )}
 
-            <button type="submit" disabled={busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#244B36] px-4 text-sm font-bold text-white transition hover:bg-[#1A3928] disabled:cursor-not-allowed disabled:opacity-60">
-              {busy && <LoaderCircle size={17} className="animate-spin" />}
+            <Button type="submit" block size="lg" loading={busy}>
               {busy ? text.processing : content.button}
-            </button>
+            </Button>
           </form>
 
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 text-sm">
-            {mode === "login" && <p className="text-slate-500">{text.noAccount} <Link href="/register" className="font-bold text-[#244B36] hover:underline">{translations[locale].landing.nav.register}</Link></p>}
-            {mode === "register" && <p className="text-slate-500">{text.hasAccount} <Link href="/login" className="font-bold text-[#244B36] hover:underline">{translations[locale].landing.nav.login}</Link></p>}
-            {(mode === "forgot" || mode === "reset") && <Link href="/login" className="inline-flex items-center gap-2 font-semibold text-slate-600 hover:text-[#244B36]"><ArrowLeft size={15} /> {text.backToLogin}</Link>}
-            {searchParams.get("reason") === "supabase" && <p className="w-full text-xs text-amber-700">{text.supabaseUnavailable}</p>}
-            {searchParams.get("reason") === "auth" && <p className="w-full text-xs text-amber-700">{text.sessionUnavailable}</p>}
-            {searchParams.get("error") === "callback" && <p role="alert" className="w-full text-xs text-rose-700">{text.callbackInvalid}</p>}
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t pt-5 text-[14px]" style={{ borderColor: "var(--color-border)" }}>
+            {mode === "login" && (
+              <p style={{ color: "var(--color-fg-muted)" }}>
+                {text.noAccount}{" "}
+                <Link href="/register" className="font-bold hover:underline" style={{ color: "var(--color-accent)" }}>{translations[locale].landing.nav.register}</Link>
+              </p>
+            )}
+            {mode === "register" && (
+              <p style={{ color: "var(--color-fg-muted)" }}>
+                {text.hasAccount}{" "}
+                <Link href="/login" className="font-bold hover:underline" style={{ color: "var(--color-accent)" }}>{translations[locale].landing.nav.login}</Link>
+              </p>
+            )}
+            {(mode === "forgot" || mode === "reset") && (
+              <Link href="/login" className="inline-flex min-h-9 items-center gap-2 font-semibold" style={{ color: "var(--color-fg-muted)" }}>
+                <ArrowLeft size={15} aria-hidden /> {text.backToLogin}
+              </Link>
+            )}
+            {searchParams.get("reason") === "supabase" && <p className="w-full text-[12px]" style={{ color: "var(--color-warning)" }}>{text.supabaseUnavailable}</p>}
+            {searchParams.get("reason") === "auth" && <p className="w-full text-[12px]" style={{ color: "var(--color-warning)" }}>{text.sessionUnavailable}</p>}
+            {searchParams.get("error") === "callback" && <p role="alert" className="w-full text-[12px]" style={{ color: "var(--color-danger)" }}>{text.callbackInvalid}</p>}
           </div>
         </section>
       </div>
