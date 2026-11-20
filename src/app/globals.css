@@ -699,7 +699,7 @@ dialog[open] {
     border: 0 !important;
   }
 }
-/* ===== Раздел «Ойындар» ===== */
+/* ===== Games section (Oiyndar) ===== */
 
 .game-field {
   background: #EAF1F8;
@@ -854,7 +854,7 @@ dialog[open] {
   100% { transform: translateY(70vh) rotate(540deg); opacity: 0; }
 }
 
-/* Тёмная тема для игровых элементов */
+/* Dark theme for game elements */
 .dark .app-shell .game-field {
   background: #1B2733;
   border-color: rgb(56 76 96 / 0.7);

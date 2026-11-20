@@ -101,6 +101,16 @@ export default function GameCreateForm() {
     return () => window.clearTimeout(timer);
   }, [loadMyGames]);
 
+  // Escape закрывает модальное подтверждение удаления.
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setConfirmDeleteId(null);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirmDeleteId]);
+
   const prepareWords = useCallback(async () => {
     setPreparing(true);
     setSavedGame(null);
@@ -384,7 +394,7 @@ export default function GameCreateForm() {
                     <button
                       type="button"
                       onClick={() => { setEditingIndex(index); setEditValue(item.word); }}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-navy"
+                      className="rounded-lg p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-navy"
                       aria-label={`${text.edit}: ${item.word}`}
                     >
                       <Pencil size={13} />
@@ -392,7 +402,7 @@ export default function GameCreateForm() {
                     <button
                       type="button"
                       onClick={() => void replaceWord(index)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#1E4ED8]"
+                      className="rounded-lg p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#1E4ED8]"
                       aria-label={`${text.replace}: ${item.word}`}
                     >
                       <RefreshCw size={13} />
@@ -400,7 +410,7 @@ export default function GameCreateForm() {
                     <button
                       type="button"
                       onClick={() => removeWord(index)}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#C0314F]"
+                      className="rounded-lg p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-[#C0314F]"
                       aria-label={`${text.remove}: ${item.word}`}
                     >
                       <Trash2 size={13} />
