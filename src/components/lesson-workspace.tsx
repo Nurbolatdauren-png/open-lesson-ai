@@ -27,6 +27,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
   const title = isOpenLesson ? "Ашық сабақ жасау" : "ҚМЖ жасау";
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
+  const topicParam = searchParams.get("topic");
   const { projects, hydrated, teacherName, locale, addProject, updateProject, notify } = useApp();
   const placeholderImageAlt = isOpenLesson
     ? (locale === "ru" ? "Учитель проводит открытый урок в современном классе" : "Мұғалім заманауи сыныпта ашық сабақ өткізіп жатыр")
@@ -59,6 +60,13 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       setSavedId(existing.id);
     });
   }, [hydrated, editId, existing, isOpenLesson, teacherName, notify]);
+
+  // Тема из дашборда: /planner?topic=... (производное состояние, без эффекта)
+  const [appliedTopic, setAppliedTopic] = useState<string | null>(null);
+  if (topicParam && !editId && appliedTopic !== topicParam) {
+    setAppliedTopic(topicParam);
+    setForm((current) => (current.topic ? current : { ...current, topic: topicParam }));
+  }
 
   const stageMinutes = document?.stages.reduce((sum, stage) => sum + stage.minutes, 0) || 0;
   const timeMatches = document !== null && stageMinutes === document.duration;

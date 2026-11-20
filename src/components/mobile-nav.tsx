@@ -96,8 +96,12 @@ export default function MobileNav() {
     return () => { active = false; window.clearTimeout(timer); };
   }, []);
 
-  // Закрытие при переходе + Escape + блокировка скролла
-  useEffect(() => { setOpen(false); }, [pathname]);
+  // Закрытие при переходе: производное состояние вместо эффекта
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setOpen(false);
+  }
 
   useEffect(() => {
     if (!open) return;

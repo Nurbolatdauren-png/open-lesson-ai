@@ -39,8 +39,12 @@ export default function LayoutShell({ children }: LayoutShellProps) {
     });
   }
 
-  // Закрытие мобильного меню при переходе
-  useEffect(() => { setSidebarOpen(false); }, [pathname]);
+  // Закрытие мобильного меню при переходе: производное состояние
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setSidebarOpen(false);
+  }
 
   // Escape закрывает мобильное меню
   useEffect(() => {
