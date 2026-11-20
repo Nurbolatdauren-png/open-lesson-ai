@@ -153,6 +153,87 @@ type TranslationSet = {
     description: string;
     openAssistant: string;
     closeMenu: string;
+    collapse: string;
+    expand: string;
+    groupPlanning: string;
+    groupMaterials: string;
+    groupGames: string;
+    groupWorkspace: string;
+    groupSystem: string;
+    profile: string;
+  };
+  nav: {
+    home: string;
+    tools: string;
+    games: string;
+    projects: string;
+    more: string;
+    moreTitle: string;
+    close: string;
+    chat: string;
+  };
+  common: {
+    retry: string;
+    cancel: string;
+    save: string;
+    saving: string;
+    saved: string;
+    delete: string;
+    deleting: string;
+    edit: string;
+    copy: string;
+    copied: string;
+    copyFailed: string;
+    download: string;
+    print: string;
+    loading: string;
+    generating: string;
+    error: string;
+    errorBody: string;
+    empty: string;
+    search: string;
+    back: string;
+    open: string;
+    close: string;
+    confirm: string;
+    createdOn: string;
+    wordsCount: string;
+    stageStructure: string;
+    stageText: string;
+    stageTable: string;
+    stageSlides: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+    goDashboard: string;
+    goHome: string;
+  };
+  dashboard: {
+    greeting: string;
+    subtitle: string;
+    topicPlaceholder: string;
+    start: string;
+    groupPlanning: string;
+    groupMaterials: string;
+    groupGames: string;
+    groupChat: string;
+    continueTitle: string;
+    continueEmpty: string;
+    continueEmptyHint: string;
+    viewAll: string;
+    toolPlanner: string;
+    toolPlannerBody: string;
+    toolOpenLesson: string;
+    toolOpenLessonBody: string;
+    toolPresentation: string;
+    toolTasks: string;
+    toolQuiz: string;
+    toolImages: string;
+    toolQuestions: string;
+    toolGames: string;
+    toolGamesBody: string;
+    toolChat: string;
+    toolChatBody: string;
+    recentCount: string;
   };
   header: {
     workspace: string;
@@ -312,6 +393,87 @@ export const translations: Record<Locale, TranslationSet> = {
       description: "Сабақ материалдарын бір жұмыс кеңістігінде дайындаңыз.",
       openAssistant: "AI көмекшіні ашу",
       closeMenu: "Мәзірді жабу",
+      collapse: "Мәзірді жию",
+      expand: "Мәзірді жаю",
+      groupPlanning: "Жоспарлау",
+      groupMaterials: "Материалдар",
+      groupGames: "Ойындар",
+      groupWorkspace: "Жұмыс кеңістігі",
+      groupSystem: "Жүйе",
+      profile: "Профиль",
+    },
+    nav: {
+      home: "Басты",
+      tools: "Құралдар",
+      games: "Ойындар",
+      projects: "Жобалар",
+      more: "Тағы",
+      moreTitle: "Барлық бөлімдер",
+      close: "Жабу",
+      chat: "Чат",
+    },
+    common: {
+      retry: "Қайталау",
+      cancel: "Болдырмау",
+      save: "Сақтау",
+      saving: "Сақталуда...",
+      saved: "Сақталды",
+      delete: "Жою",
+      deleting: "Жойылуда...",
+      edit: "Өңдеу",
+      copy: "Көшіру",
+      copied: "Көшірілді",
+      copyFailed: "Көшіру мүмкін болмады",
+      download: "Жүктеу",
+      print: "Басып шығару",
+      loading: "Жүктелуде...",
+      generating: "Дайындалуда...",
+      error: "Қате пайда болды",
+      errorBody: "Әрекетті орындау мүмкін болмады. Қайта көріңіз.",
+      empty: "Әзірге дерек жоқ",
+      search: "Іздеу",
+      back: "Артқа",
+      open: "Ашу",
+      close: "Жабу",
+      confirm: "Растау",
+      createdOn: "Құрылған күні",
+      wordsCount: "сөз",
+      stageStructure: "Құрылым жасалуда…",
+      stageText: "Мәтін жазылуда…",
+      stageTable: "Кесте жиналуда…",
+      stageSlides: "Слайдтар дайындалуда…",
+      notFoundTitle: "Бет табылмады",
+      notFoundBody: "Сілтеме ескірген немесе бет жылжытылған. Басты беттен жалғастырыңыз.",
+      goDashboard: "Жұмыс кеңістігіне",
+      goHome: "Басты бетке",
+    },
+    dashboard: {
+      greeting: "Бүгін не дайындаймыз?",
+      subtitle: "Тақырыпты жазыңыз — қалғанын платформа дайындайды.",
+      topicPlaceholder: "Тақырыпты жазыңыз",
+      start: "Жасау",
+      groupPlanning: "Жоспарлау",
+      groupMaterials: "Материалдар",
+      groupGames: "Ойындар",
+      groupChat: "Чат",
+      continueTitle: "Жалғастыру",
+      continueEmpty: "Жалғастыратын жоба жоқ",
+      continueEmptyHint: "Алғашқы материалыңызды жасаңыз — ол осында көрінеді.",
+      viewAll: "Барлығын көру",
+      toolPlanner: "ҚМЖ",
+      toolPlannerBody: "Қысқа мерзімді жоспар: кезеңдер, мақсат, бағалау және ресурстар.",
+      toolOpenLesson: "Ашық сабақ",
+      toolOpenLessonBody: "Интерактивті ашық сабақ сценарийі.",
+      toolPresentation: "Презентация",
+      toolTasks: "Тапсырма",
+      toolQuiz: "Тест",
+      toolImages: "Сурет",
+      toolQuestions: "Сұрақтар",
+      toolGames: "Ойындар",
+      toolGamesBody: "Сыныпқа арналған интерактивті ойындар.",
+      toolChat: "AI көмекші",
+      toolChatBody: "Сабақ туралы сұрақ қойыңыз.",
+      recentCount: "жоба",
     },
     header: {
       workspace: "Жұмыс кеңістігі",
@@ -600,6 +762,87 @@ export const translations: Record<Locale, TranslationSet> = {
       description: "Создавайте учебные материалы в одном рабочем пространстве.",
       openAssistant: "Открыть AI-помощника",
       closeMenu: "Закрыть меню",
+      collapse: "Свернуть меню",
+      expand: "Развернуть меню",
+      groupPlanning: "Планирование",
+      groupMaterials: "Материалы",
+      groupGames: "Игры",
+      groupWorkspace: "Рабочее пространство",
+      groupSystem: "Система",
+      profile: "Профиль",
+    },
+    nav: {
+      home: "Главная",
+      tools: "Инструменты",
+      games: "Игры",
+      projects: "Проекты",
+      more: "Ещё",
+      moreTitle: "Все разделы",
+      close: "Закрыть",
+      chat: "Чат",
+    },
+    common: {
+      retry: "Повторить",
+      cancel: "Отмена",
+      save: "Сохранить",
+      saving: "Сохранение...",
+      saved: "Сохранено",
+      delete: "Удалить",
+      deleting: "Удаление...",
+      edit: "Редактировать",
+      copy: "Копировать",
+      copied: "Скопировано",
+      copyFailed: "Не удалось скопировать",
+      download: "Скачать",
+      print: "Печать",
+      loading: "Загрузка...",
+      generating: "Подготовка...",
+      error: "Произошла ошибка",
+      errorBody: "Не удалось выполнить действие. Попробуйте снова.",
+      empty: "Пока нет данных",
+      search: "Поиск",
+      back: "Назад",
+      open: "Открыть",
+      close: "Закрыть",
+      confirm: "Подтвердить",
+      createdOn: "Дата создания",
+      wordsCount: "слов",
+      stageStructure: "Создаём структуру…",
+      stageText: "Пишем текст…",
+      stageTable: "Собираем таблицу…",
+      stageSlides: "Готовим слайды…",
+      notFoundTitle: "Страница не найдена",
+      notFoundBody: "Ссылка устарела или страница перемещена. Продолжите с главной.",
+      goDashboard: "В рабочее пространство",
+      goHome: "На главную",
+    },
+    dashboard: {
+      greeting: "Что подготовим сегодня?",
+      subtitle: "Напишите тему — остальное подготовит платформа.",
+      topicPlaceholder: "Напишите тему",
+      start: "Создать",
+      groupPlanning: "Планирование",
+      groupMaterials: "Материалы",
+      groupGames: "Игры",
+      groupChat: "Чат",
+      continueTitle: "Продолжить",
+      continueEmpty: "Нет проектов для продолжения",
+      continueEmptyHint: "Создайте первый материал — он появится здесь.",
+      viewAll: "Смотреть все",
+      toolPlanner: "КСП",
+      toolPlannerBody: "Краткосрочный план: этапы, цели, оценивание и ресурсы.",
+      toolOpenLesson: "Открытый урок",
+      toolOpenLessonBody: "Сценарий интерактивного открытого урока.",
+      toolPresentation: "Презентация",
+      toolTasks: "Задания",
+      toolQuiz: "Тест",
+      toolImages: "Изображение",
+      toolQuestions: "Вопросы",
+      toolGames: "Игры",
+      toolGamesBody: "Интерактивные игры для класса.",
+      toolChat: "AI-помощник",
+      toolChatBody: "Задайте вопрос об уроке.",
+      recentCount: "проектов",
     },
     header: {
       workspace: "Рабочее пространство",

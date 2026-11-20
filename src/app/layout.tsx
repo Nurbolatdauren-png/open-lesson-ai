@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Onest } from "next/font/google";
 import "./globals.css";
 import LayoutShell from "@/components/layout-shell";
 import { AppProvider } from "@/components/app-provider";
@@ -35,13 +36,20 @@ export const metadata: Metadata = {
   },
 };
 
+const onest = Onest({
+  subsets: ["latin", "cyrillic", "cyrillic-ext"],
+  variable: "--font-onest",
+  display: "swap",
+  weight: ["400", "500", "600", "700", "800"],
+});
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="kk" data-scroll-behavior="smooth">
+    <html lang="kk" className={onest.variable} data-scroll-behavior="smooth">
       <body>
         <AppProvider>
           <LayoutShell>{children}</LayoutShell>

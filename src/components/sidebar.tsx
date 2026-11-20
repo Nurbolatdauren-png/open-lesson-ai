@@ -12,7 +12,6 @@ import {
   FolderOpen,
   Gamepad2,
   Settings,
-  Sparkles,
   X,
   GraduationCap,
   MessageSquareText,
@@ -20,40 +19,84 @@ import {
   LifeBuoy,
   PanelsTopLeft,
   Shield,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  UserRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { translations } from "@/lib/i18n";
+import Logo from "@/components/brand/Logo";
+import { IconButton } from "@/components/ui/button";
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 type AppNavigationKey = keyof typeof translations.kk.appNav;
 
-const menuItems: { key: AppNavigationKey; href: string; icon: LucideIcon }[] = [
-  { key: "dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { key: "assistant", href: "/ai-chat", icon: MessageSquareText },
-  { key: "images", href: "/image-generator", icon: ImagePlus },
-  { key: "planner", href: "/planner", icon: BookOpen },
-  { key: "openLesson", href: "/open-lesson", icon: GraduationCap },
-  { key: "presentation", href: "/presentation", icon: Presentation },
-  { key: "tasks", href: "/tasks", icon: ListChecks },
-  { key: "questions", href: "/questions", icon: CircleHelp },
-  { key: "games", href: "/games", icon: Gamepad2 },
-  { key: "projects", href: "/projects", icon: FolderOpen },
-  { key: "workspace", href: "/workspace", icon: PanelsTopLeft },
+interface NavItem {
+  key: AppNavigationKey;
+  href: string;
+  icon: LucideIcon;
+}
+
+interface NavGroup {
+  labelKey: "groupPlanning" | "groupMaterials" | "groupGames" | "groupWorkspace" | "groupSystem";
+  items: NavItem[];
+}
+
+const homeItem: NavItem = { key: "dashboard", href: "/dashboard", icon: LayoutDashboard };
+
+const navGroups: NavGroup[] = [
+  {
+    labelKey: "groupPlanning",
+    items: [
+      { key: "planner", href: "/planner", icon: BookOpen },
+      { key: "openLesson", href: "/open-lesson", icon: GraduationCap },
+    ],
+  },
+  {
+    labelKey: "groupMaterials",
+    items: [
+      { key: "presentation", href: "/presentation", icon: Presentation },
+      { key: "tasks", href: "/tasks", icon: ListChecks },
+      { key: "quiz", href: "/quiz", icon: ClipboardCheck },
+      { key: "questions", href: "/questions", icon: CircleHelp },
+      { key: "images", href: "/image-generator", icon: ImagePlus },
+    ],
+  },
+  {
+    labelKey: "groupGames",
+    items: [{ key: "games", href: "/games", icon: Gamepad2 }],
+  },
+  {
+    labelKey: "groupWorkspace",
+    items: [
+      { key: "assistant", href: "/ai-chat", icon: MessageSquareText },
+      { key: "projects", href: "/projects", icon: FolderOpen },
+      { key: "workspace", href: "/workspace", icon: PanelsTopLeft },
+    ],
+  },
+];
+
+const systemItems: NavItem[] = [
   { key: "support", href: "/support", icon: LifeBuoy },
   { key: "settings", href: "/settings", icon: Settings },
 ];
 
-export default function Sidebar({
-  isOpen,
-  onClose,
-}: SidebarProps) {
+export function isNavItemActive(pathname: string, href: string) {
+  if (href === "/dashboard") return pathname === "/dashboard";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export default function Sidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
-  const { locale } = useApp();
+  const { locale, teacherName } = useApp();
   const text = translations[locale];
   const [adminRole, setAdminRole] = useState(false);
 
@@ -68,143 +111,115 @@ export default function Sidebar({
           if (!profile || typeof profile !== "object" || !("role" in profile)) return;
           setAdminRole(profile.role === "admin" || profile.role === "super_admin");
         })
-        .catch(() => {
-          if (active) setAdminRole(false);
-        });
+        .catch(() => { if (active) setAdminRole(false); });
     }, 0);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
+    return () => { active = false; window.clearTimeout(timer); };
   }, []);
 
-  const visibleItems = adminRole
-    ? [...menuItems, { key: "admin" as AppNavigationKey, href: "/admin", icon: Shield }]
-    : menuItems;
+  const width = collapsed ? 76 : 264;
+
+  function renderItem(item: NavItem) {
+    const Icon = item.icon;
+    const active = isNavItemActive(pathname, item.href);
+    const label = text.appNav[item.key];
+    return (
+      <Link
+        key={item.key}
+        href={item.href}
+        onClick={onClose}
+        aria-current={active ? "page" : undefined}
+        title={collapsed ? label : undefined}
+        className="ui-nav-item"
+        data-active={active}
+        style={collapsed ? { justifyContent: "center", padding: "0 10px" } : undefined}
+      >
+        <Icon size={19} strokeWidth={active ? 2.2 : 1.9} className="ui-nav-item__icon" aria-hidden />
+        {!collapsed && <span className="truncate">{label}</span>}
+      </Link>
+    );
+  }
 
   return (
     <aside
-      className={`
-        app-sidebar
-        fixed left-0 top-0 z-50
-        flex h-screen w-[270px] flex-col
-        border-r border-slate-200 bg-white
-        transition-transform duration-300 ease-in-out
-        lg:static lg:translate-x-0
-        lg:fixed lg:z-50
-        ${isOpen ? "translate-x-0" : "-translate-x-full"}
-      `}
+      className="app-sidebar fixed left-0 top-0 z-50 flex h-dvh flex-col border-r transition-[width] duration-200 ease-out"
+      style={{
+        width,
+        borderColor: "var(--color-border)",
+        background: "var(--color-surface)",
+      }}
+      data-open={isOpen}
+      aria-label={text.sidebar.menu}
     >
-      {/* Logo */}
-      <div className="flex h-[76px] items-center justify-between border-b border-slate-100 px-6">
+      {/* Логотип */}
+      <div
+        className="flex h-[68px] flex-none items-center border-b px-4"
+        style={{ borderColor: "var(--color-border)", justifyContent: collapsed ? "center" : "space-between" }}
+      >
+        <Link href="/dashboard" onClick={onClose} className="flex items-center" aria-label={text.brand.name}>
+          {collapsed ? <Logo variant="mark" size={34} /> : <Logo size={30} />}
+        </Link>
+        <IconButton label={text.sidebar.closeMenu} size="sm" onClick={onClose} className="lg:hidden">
+          <X size={18} />
+        </IconButton>
+      </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#244B36] text-white">
-            <GraduationCap size={25} strokeWidth={2.2} />
+      {/* Навигация */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+        <div className="ui-nav-group">{renderItem(homeItem)}</div>
+        {navGroups.map((group) => (
+          <div key={group.labelKey} className="ui-nav-group">
+            {!collapsed && <p className="ui-nav-group__label">{text.sidebar[group.labelKey]}</p>}
+            {collapsed && <div className="mx-2 my-2 h-px" style={{ background: "var(--color-border)" }} aria-hidden />}
+            <div className="space-y-0.5">{group.items.map(renderItem)}</div>
           </div>
-
-          <div>
-            <h1 className="text-[17px] font-extrabold tracking-tight text-navy">
-              {text.brand.name}
-            </h1>
-
-            <div className="flex items-center gap-1">
-              <Sparkles size={11} className="text-purple-500" />
-              <span className="text-[10px] font-bold uppercase tracking-[2px] text-slate-400">
-                {text.sidebar.tagline}
-              </span>
-            </div>
+        ))}
+        <div className="ui-nav-group">
+          {!collapsed && <p className="ui-nav-group__label">{text.sidebar.groupSystem}</p>}
+          {collapsed && <div className="mx-2 my-2 h-px" style={{ background: "var(--color-border)" }} aria-hidden />}
+          <div className="space-y-0.5">
+            {systemItems.map(renderItem)}
+            {adminRole && renderItem({ key: "admin", href: "/admin", icon: Shield })}
           </div>
         </div>
+      </nav>
 
-        <button
+      {/* Профиль + сворачивание */}
+      <div className="flex-none border-t p-3" style={{ borderColor: "var(--color-border)" }}>
+        <Link
+          href="/settings"
           onClick={onClose}
-          className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 lg:hidden"
-          aria-label={text.sidebar.closeMenu}
+          className="ui-nav-item"
+          data-active={pathname === "/settings"}
+          style={collapsed ? { justifyContent: "center", padding: "0 10px" } : undefined}
+          title={collapsed ? teacherName : undefined}
         >
-          <X size={20} />
-        </button>
-      </div>
-
-      {/* Navigation */}
-      <div className="flex-1 overflow-y-auto px-4 py-7">
-
-        <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[1.8px] text-slate-400">
-          {text.sidebar.menu}
-        </p>
-
-        <nav className="space-y-1.5">
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || (item.href === "/games" && pathname.startsWith("/games/"));
-
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                onClick={onClose}
-                aria-current={isActive ? "page" : undefined}
-                className={`
-                  group flex w-full items-center gap-3
-                  rounded-xl px-3 py-3 text-left
-                  text-[13px] font-semibold transition-all
-                  ${
-                    isActive
-                      ? "bg-[#EDF1E9] text-[#244B36]"
-                      : "text-slate-500 hover:bg-slate-50 hover:text-navy"
-                  }
-                `}
-              >
-                <Icon
-                  size={19}
-                  strokeWidth={2}
-                  className={
-                    isActive
-                      ? "text-[#244B36]"
-                      : "text-slate-400 group-hover:text-purple-600"
-                  }
-                />
-
-                <span>{text.appNav[item.key]}</span>
-
-                {isActive && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#78866A]" />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-      </div>
-
-      {/* Bottom Upgrade Card */}
-      <div className="border-t border-slate-100 p-4">
-
-        <div className="rounded-2xl border border-[#E4E7E0] bg-[#EDF1E9] p-4">
-
-          <div>
-            <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#244B36]">
-              <Sparkles size={19} />
-            </div>
-
-            <h3 className="text-sm font-bold text-[#252923]">
-              {text.brand.name}
-            </h3>
-
-            <p className="mt-1 text-[11px] leading-relaxed text-[#777D75]">
-              {text.sidebar.description}
-            </p>
-
-            <Link href="/ai-chat" onClick={onClose} className="mt-4 block w-full rounded-lg bg-[#244B36] px-3 py-2 text-center text-xs font-bold text-white transition hover:bg-[#1A3928]">
-              {text.sidebar.openAssistant}
-            </Link>
-          </div>
-        </div>
-
-        <p className="mt-4 text-center text-[10px] text-slate-400">
-          © 2026 {text.brand.name}
-        </p>
-
+          <span
+            className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-[13px] font-bold"
+            style={{ background: "var(--color-accent-soft)", color: "var(--color-accent-soft-fg)" }}
+            aria-hidden
+          >
+            {teacherName.trim().charAt(0).toUpperCase() || <UserRound size={16} />}
+          </span>
+          {!collapsed && (
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-semibold" style={{ color: "var(--color-fg)" }}>{teacherName}</span>
+              <span className="block text-[11px]" style={{ color: "var(--color-fg-subtle)" }}>{text.sidebar.profile}</span>
+            </span>
+          )}
+        </Link>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="ui-nav-item mt-1 hidden w-full lg:flex"
+            style={collapsed ? { justifyContent: "center", padding: "0 10px" } : undefined}
+            aria-label={collapsed ? text.sidebar.expand : text.sidebar.collapse}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? <ChevronRight size={18} aria-hidden /> : <ChevronLeft size={18} aria-hidden />}
+            {!collapsed && <span>{text.sidebar.collapse}</span>}
+          </button>
+        )}
       </div>
     </aside>
   );

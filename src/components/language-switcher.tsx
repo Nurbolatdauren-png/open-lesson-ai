@@ -8,23 +8,30 @@ export default function LanguageSwitcher() {
   const language = translations[locale].language;
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1" aria-label={language.label}>
-      <button
-        type="button"
-        onClick={() => setLocale("kk")}
-        aria-pressed={locale === "kk"}
-        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B36] ${locale === "kk" ? "bg-[#244B36] text-white" : "text-slate-600 hover:bg-slate-100"}`}
-      >
-        KZ
-      </button>
-      <button
-        type="button"
-        onClick={() => setLocale("ru")}
-        aria-pressed={locale === "ru"}
-        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B36] ${locale === "ru" ? "bg-[#244B36] text-white" : "text-slate-600 hover:bg-slate-100"}`}
-      >
-        RU
-      </button>
+    <div
+      className="inline-flex items-center gap-0.5 rounded-full border p-0.5"
+      style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}
+      role="group"
+      aria-label={language.label}
+    >
+      {(["kk", "ru"] as const).map((value) => {
+        const active = locale === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setLocale(value)}
+            aria-pressed={active}
+            className="min-h-8 rounded-full px-2.5 text-[11px] font-bold transition-colors sm:px-3"
+            style={{
+              background: active ? "var(--color-accent)" : "transparent",
+              color: active ? "var(--color-accent-fg)" : "var(--color-fg-muted)",
+            }}
+          >
+            {value === "kk" ? "KZ" : "RU"}
+          </button>
+        );
+      })}
     </div>
   );
 }

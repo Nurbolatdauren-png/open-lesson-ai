@@ -1,82 +1,92 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar from "@/components/sidebar";
 import Header from "@/components/header";
+import MobileNav from "@/components/mobile-nav";
 
 interface LayoutShellProps {
   children: React.ReactNode;
 }
 
-export default function LayoutShell({
-  children,
-}: LayoutShellProps) {
+const COLLAPSE_KEY = "ustazlab:sidebar-collapsed";
+
+const bareRoutes = ["/", "/support-project", "/login", "/register", "/forgot-password", "/reset-password"];
+
+export default function LayoutShell({ children }: LayoutShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
 
-  if (
-    ["/", "/support-project"].includes(pathname) ||
-    pathname.startsWith("/join/") ||
-    ["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname)
-  ) return <>{children}</>;
+  // Восстановление состояния свёрнутого сайдбара
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
+      } catch {
+        setCollapsed(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
-  // Игровые страницы публичны, но рендерятся в общем shell (sidebar + header),
-  // чтобы навигация и переключатель языка оставались доступными.
-  if (pathname === "/games" || pathname.startsWith("/games/")) {
-    return (
-      <div className="app-shell min-h-screen bg-background">
-        {sidebarOpen && (
-          <div
-            className="app-overlay fixed inset-0 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
-        <Sidebar
-          isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-        />
-        <div className="app-main-column relative z-[1] min-h-screen lg:ml-[270px]">
-          <Header onMenuClick={() => setSidebarOpen(true)} />
-          <main className="relative px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-            {children}
-          </main>
-        </div>
-      </div>
-    );
+  function toggleCollapse() {
+    setCollapsed((value) => {
+      const next = !value;
+      try { localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0"); } catch { /* приватный режим */ }
+      return next;
+    });
   }
 
-  return (
-    <div className="app-shell min-h-screen bg-background">
+  // Закрытие мобильного меню при переходе
+  useEffect(() => { setSidebarOpen(false); }, [pathname]);
 
-      {/* Mobile Overlay */}
+  // Escape закрывает мобильное меню
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSidebarOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
+
+  if (bareRoutes.includes(pathname) || pathname.startsWith("/join/")) {
+    return <>{children}</>;
+  }
+
+  const sidebarWidth = collapsed ? 76 : 264;
+
+  return (
+    <div className="app-shell min-h-dvh" style={{ background: "var(--color-bg)" }}>
       {sidebarOpen && (
         <div
           className="app-overlay fixed inset-0 z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
+          aria-hidden
         />
       )}
 
-      {/* Sidebar */}
       <Sidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapse}
       />
 
-      {/* Main Content */}
-      <div className="app-main-column relative z-[1] min-h-screen lg:ml-[270px]">
-
-        {/* Header */}
-        <Header
-          onMenuClick={() => setSidebarOpen(true)}
-        />
-
-        {/* Page Content */}
-        <main className="relative px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+      <div
+        className="app-main-column relative z-[1] min-h-dvh transition-[padding] duration-200 ease-out"
+        style={{ paddingLeft: 0 }}
+        data-sidebar-width={sidebarWidth}
+      >
+        <Header onMenuClick={() => setSidebarOpen(true)} />
+        <main className="relative px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
-
       </div>
+
+      <MobileNav />
     </div>
   );
 }

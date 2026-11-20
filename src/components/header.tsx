@@ -1,15 +1,16 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Bell, ChevronDown, LogOut, Menu, Moon, Search, Settings, Sun } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Moon, Settings, Shield, Sun } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import LanguageSwitcher from "@/components/language-switcher";
 import { translations } from "@/lib/i18n";
-import { brand } from "@/config/brand";
+import { IconButton } from "@/components/ui/button";
+import { SearchInput } from "@/components/ui/field";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -47,6 +48,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const pageTitle = ({
     "/dashboard": text.appNav.dashboard,
@@ -107,6 +110,37 @@ export default function Header({ onMenuClick }: HeaderProps) {
       window.clearInterval(refresh);
     };
   }, []);
+
+  // Стеклянный эффект шапки только при прокрутке
+  useEffect(() => {
+    function onScroll() { setScrolled(window.scrollY > 8); }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Закрытие дропдаунов по клику вне и Escape
+  useEffect(() => {
+    if (!showNotifications && !showProfile) return;
+    function onPointer(event: MouseEvent) {
+      if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
+        setShowNotifications(false);
+        setShowProfile(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setShowNotifications(false);
+        setShowProfile(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showNotifications, showProfile]);
 
   function searchProjects(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -173,49 +207,157 @@ export default function Header({ onMenuClick }: HeaderProps) {
   }
 
   const displayName = profile?.full_name || teacherName;
+  const roleLabel = profile?.role === "super_admin" ? "Super Admin" : profile?.role === "admin" ? text.header.admin : text.header.teacher;
 
   return (
-    <header className="app-header sticky top-0 z-30 flex h-[76px] items-center justify-between border-b px-3 sm:px-6 lg:px-10">
-      <div className="flex min-w-0 items-center gap-4">
-        <button onClick={onMenuClick} className="rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50 lg:hidden" aria-label="Мәзірді ашу"><Menu size={21} /></button>
-        <div className="hidden shrink-0 sm:block">
-          <p className="text-xs font-medium text-slate-400">{brand.name} / {text.header.workspace}</p>
-          <h2 className="mt-0.5 text-sm font-bold text-navy">{pageTitle}</h2>
+    <header
+      className={`app-header sticky top-0 z-30 flex h-[68px] items-center justify-between gap-3 border-b px-3 sm:px-6 lg:px-8 ${scrolled ? "is-scrolled" : ""}`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <IconButton label={text.sidebar.menu} onClick={onMenuClick} className="lg:hidden" bordered>
+          <Menu size={20} />
+        </IconButton>
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-bold tracking-tight" style={{ color: "var(--color-fg)" }}>{pageTitle}</h2>
+          <p className="hidden text-[11px] sm:block" style={{ color: "var(--color-fg-subtle)" }}>{text.header.workspace}</p>
         </div>
-        <form onSubmit={searchProjects} className="relative hidden w-[240px] md:block lg:ml-8 lg:w-[320px]">
-          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="text" aria-label={text.header.search} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={text.header.search} className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-xs text-navy outline-none transition placeholder:text-slate-400 focus:border-purple-300 focus:bg-white focus:ring-4 focus:ring-purple-50" />
+        <form onSubmit={searchProjects} className="ml-auto hidden w-[220px] md:block lg:w-[300px]">
+          <SearchInput
+            label={text.header.search}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={text.header.search}
+          />
         </form>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <div className="hidden items-center gap-2 rounded-full border border-[#E4E7E0] bg-[#EDF1E9] px-3 py-2 sm:flex"><span className="h-2 w-2 rounded-full bg-[#78866A]" /><span className="text-[11px] font-semibold text-[#244B36]">{text.header.assistant}</span></div>
+      <div ref={actionsRef} className="flex shrink-0 items-center gap-1 sm:gap-2">
         <LanguageSwitcher />
-        <button type="button" onClick={() => void changeTheme()} className="rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50" aria-label={theme === "dark" ? text.header.lightMode : text.header.darkMode} title={theme === "dark" ? text.header.lightMode : text.header.darkMode}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button>
+        <IconButton
+          label={theme === "dark" ? text.header.lightMode : text.header.darkMode}
+          onClick={() => void changeTheme()}
+        >
+          {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+        </IconButton>
 
         <div className="relative">
-          <button type="button" onClick={() => { const next = !showNotifications; setShowNotifications(next); setShowProfile(false); if (next) void loadNotifications(); }} className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50" aria-label={text.header.notifications} aria-expanded={showNotifications}>
-            <Bell size={19} />{unreadCount > 0 && <span className="absolute -right-1 -top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
-          </button>
-          {showNotifications && <div className="app-dropdown absolute right-0 top-14 z-50 w-[min(360px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><p className="text-sm font-bold text-navy">{text.header.notifications}</p><button type="button" onClick={() => void markAllRead()} disabled={!unreadCount} className="text-[11px] font-semibold text-[#244B36] disabled:text-slate-300">{text.header.markAllRead}</button></div>
-            <div className="max-h-80 overflow-y-auto">
-              {notifications.length ? notifications.map((item) => <Link key={item.id} href={safeHref(item.href)} onClick={() => { setShowNotifications(false); if (!item.read_at) void markRead(item.id); }} className={`block border-b border-slate-50 px-4 py-3 hover:bg-slate-50 ${item.read_at ? "" : "bg-[#F6F7F4]"}`}><div className="flex gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.read_at ? "bg-transparent" : "bg-[#244B36]"}`} /><span><span className="block text-xs font-bold text-navy">{item.title}</span><span className="mt-1 block text-xs leading-5 text-slate-500">{item.body}</span><span className="mt-1 block text-[10px] text-slate-400">{new Date(item.created_at).toLocaleString(locale === "ru" ? "ru-RU" : "kk-KZ")}</span></span></div></Link>) : <p className="p-5 text-center text-xs text-slate-400">{text.header.emptyNotifications}</p>}
+          <IconButton
+            label={text.header.notifications}
+            onClick={() => {
+              const next = !showNotifications;
+              setShowNotifications(next);
+              setShowProfile(false);
+              if (next) void loadNotifications();
+            }}
+            aria-expanded={showNotifications}
+            className="relative"
+          >
+            <Bell size={19} />
+            {unreadCount > 0 && (
+              <span
+                className="absolute right-1.5 top-1.5 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold"
+                style={{ background: "var(--color-danger)", color: "#fff" }}
+              >
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </IconButton>
+          {showNotifications && (
+            <div className="app-dropdown absolute right-0 top-[52px] z-50 w-[min(360px,calc(100vw-1.5rem))] overflow-hidden rounded-[16px]">
+              <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: "var(--color-border)" }}>
+                <p className="text-sm font-bold" style={{ color: "var(--color-fg)" }}>{text.header.notifications}</p>
+                <button
+                  type="button"
+                  onClick={() => void markAllRead()}
+                  disabled={!unreadCount}
+                  className="text-[11px] font-semibold disabled:opacity-40"
+                  style={{ color: "var(--color-accent)" }}
+                >
+                  {text.header.markAllRead}
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto">
+                {notifications.length ? notifications.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={safeHref(item.href)}
+                    onClick={() => { setShowNotifications(false); if (!item.read_at) void markRead(item.id); }}
+                    className="block border-b px-4 py-3 transition-colors last:border-b-0 hover:bg-[var(--color-surface-2)]"
+                    style={{
+                      borderColor: "var(--color-border)",
+                      background: item.read_at ? undefined : "var(--color-accent-soft)",
+                    }}
+                  >
+                    <span className="flex gap-2.5">
+                      <span
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                        style={{ background: item.read_at ? "transparent" : "var(--color-accent)" }}
+                        aria-hidden
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-bold" style={{ color: "var(--color-fg)" }}>{item.title}</span>
+                        <span className="mt-0.5 block text-xs leading-5" style={{ color: "var(--color-fg-muted)" }}>{item.body}</span>
+                        <span className="mt-1 block text-[10px]" style={{ color: "var(--color-fg-subtle)" }}>
+                          {new Date(item.created_at).toLocaleString(locale === "ru" ? "ru-RU" : "kk-KZ")}
+                        </span>
+                      </span>
+                    </span>
+                  </Link>
+                )) : (
+                  <p className="p-6 text-center text-xs" style={{ color: "var(--color-fg-subtle)" }}>{text.header.emptyNotifications}</p>
+                )}
+              </div>
             </div>
-          </div>}
+          )}
         </div>
 
         <div className="relative">
-          <button type="button" onClick={() => { setShowProfile((open) => !open); setShowNotifications(false); }} aria-expanded={showProfile} className="flex items-center gap-2 rounded-xl p-1 transition hover:bg-slate-50">
-            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#244B36] text-sm font-semibold text-white">{profile?.avatar_url ? <Image src={profile.avatar_url} alt="" width={36} height={36} unoptimized className="h-full w-full object-cover" /> : displayName.trim().charAt(0).toUpperCase() || "М"}</div>
-            <span className="hidden max-w-36 text-left sm:block"><span className="block truncate text-xs font-bold text-navy">{displayName}</span><span className="mt-0.5 block text-[10px] text-slate-400">{profile?.role === "super_admin" ? "Super Admin" : profile?.role === "admin" ? text.header.admin : text.header.teacher}</span></span>
-            <ChevronDown size={14} className="hidden text-slate-400 sm:block" />
+          <button
+            type="button"
+            onClick={() => { setShowProfile((open) => !open); setShowNotifications(false); }}
+            aria-expanded={showProfile}
+            aria-haspopup="menu"
+            className="flex min-h-11 items-center gap-2 rounded-[10px] p-1 pr-1.5 transition-colors hover:bg-[var(--color-surface-3)] sm:pr-2"
+          >
+            <span
+              className="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold"
+              style={{ background: "var(--color-accent)", color: "var(--color-accent-fg)" }}
+            >
+              {profile?.avatar_url
+                ? <Image src={profile.avatar_url} alt="" width={36} height={36} unoptimized className="h-full w-full object-cover" />
+                : displayName.trim().charAt(0).toUpperCase() || "М"}
+            </span>
+            <span className="hidden max-w-32 text-left lg:block">
+              <span className="block truncate text-xs font-bold" style={{ color: "var(--color-fg)" }}>{displayName}</span>
+              <span className="block text-[10px]" style={{ color: "var(--color-fg-subtle)" }}>{roleLabel}</span>
+            </span>
+            <ChevronDown size={14} className="hidden lg:block" style={{ color: "var(--color-fg-subtle)" }} aria-hidden />
           </button>
-          {showProfile && <div className="app-dropdown absolute right-0 top-14 z-50 w-56 rounded-2xl border border-slate-200 bg-white p-2">
-            <Link href="/settings" onClick={() => setShowProfile(false)} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><Settings size={16} /> {text.header.accountSettings}</Link>
-            {(profile?.role === "admin" || profile?.role === "super_admin") && <Link href="/admin" onClick={() => setShowProfile(false)} className="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{text.appNav.admin}</Link>}
-            <button type="button" onClick={() => void signOut()} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"><LogOut size={16} /> {text.header.signOut}</button>
-          </div>}
+          {showProfile && (
+            <div className="app-dropdown absolute right-0 top-[52px] z-50 w-60 rounded-[16px] p-1.5" role="menu">
+              <div className="border-b px-3 py-2.5 lg:hidden" style={{ borderColor: "var(--color-border)" }}>
+                <p className="truncate text-[13px] font-bold" style={{ color: "var(--color-fg)" }}>{displayName}</p>
+                <p className="text-[11px]" style={{ color: "var(--color-fg-subtle)" }}>{roleLabel}</p>
+              </div>
+              <Link href="/settings" role="menuitem" onClick={() => setShowProfile(false)} className="ui-nav-item mt-1">
+                <Settings size={16} aria-hidden /> {text.header.accountSettings}
+              </Link>
+              {(profile?.role === "admin" || profile?.role === "super_admin") && (
+                <Link href="/admin" role="menuitem" onClick={() => setShowProfile(false)} className="ui-nav-item">
+                  <Shield size={16} aria-hidden /> {text.appNav.admin}
+                </Link>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void signOut()}
+                className="ui-nav-item w-full"
+                style={{ color: "var(--color-danger)" }}
+              >
+                <LogOut size={16} aria-hidden /> {text.header.signOut}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
