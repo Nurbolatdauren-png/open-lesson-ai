@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import QRCode from "qrcode";
@@ -50,6 +50,7 @@ type ParticipantResult = {
 };
 
 const initialForm = {
+  generationMode: "source" as "source" | "topic",
   title: "",
   subject: "",
   grade: "",
@@ -67,13 +68,17 @@ const initialForm = {
 export default function QuestionsWorkspace() {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
-  const { projects, hydrated, addProject, updateProject, notify } = useApp();
+  const { projects, hydrated, locale, addProject, updateProject, notify } = useApp();
   const supabase = useMemo(() => getSupabaseBrowserClient(), []);
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
   const [form, setForm] = useState(initialForm);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const documentVersion = useRef<string | undefined>(undefined);
+  const loadedEdit = useRef<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState<"signIn" | "signUp">("signIn");
@@ -103,6 +108,7 @@ export default function QuestionsWorkspace() {
 
   useEffect(() => {
     if (!hydrated || !editId) return;
+    if (loadedEdit.current === editId) return;
     if (!existing) {
       notify("Бұл жоба табылмады немесе жойылған.");
       return;
@@ -112,8 +118,11 @@ export default function QuestionsWorkspace() {
       return;
     }
     queueMicrotask(() => {
+      loadedEdit.current = editId;
+      documentVersion.current = existing.updatedAt;
       setForm({
         ...initialForm,
+        generationMode: existing.form.generationMode === "topic" ? "topic" : "source",
         title: existing.document?.documentType === "Сұрақтар" ? existing.document.title : "",
         subject: existing.document?.documentType === "Сұрақтар" ? existing.document.subject : "",
         grade: existing.document?.documentType === "Сұрақтар" ? existing.document.grade : "",
@@ -173,10 +182,13 @@ export default function QuestionsWorkspace() {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending.current) return;
+    pending.current = new AbortController();
     setGenerating(true);
     try {
       const setup = quizSetupSchema.parse(form);
       const response = await fetch("/api/ai/questions", {
+        signal: pending.current.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ setup }),
@@ -191,7 +203,7 @@ export default function QuestionsWorkspace() {
       setQuestions(generated);
       setSavedId(editId && existing ? existing.id : null);
       setSession(null);
-      notify(`${generated.length} сұрақ OPEN LESSON AI көмегімен және дереккөз дәлелімен құрылды.`);
+      notify(form.generationMode === "source" ? `${generated.length} сұрақ дереккөз дәлелімен құрылды.` : `${generated.length} AI сұрағы дайын. Қолданар алдында тексеріңіз.`);
     } catch (error) {
       if (error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)) {
         notify(typeof error.issues[0]?.message === "string" ? error.issues[0].message : "Форма деректерін тексеріңіз.");
@@ -199,6 +211,7 @@ export default function QuestionsWorkspace() {
         notify(error instanceof Error ? error.message : "Сұрақ құрастыру мүмкін болмады.");
       }
     } finally {
+      pending.current = null;
       setGenerating(false);
     }
   }
@@ -218,7 +231,7 @@ export default function QuestionsWorkspace() {
 
   function toSections(items: QuizQuestion[]): ProjectSection[] {
     return items.map((question) => ({
-      title: question.prompt.split("\n").filter(Boolean).at(-1) || question.type,
+      title: (question.prompt.split("\n").filter(Boolean).at(-1) || question.type).slice(0,200),
       content: [
         question.prompt,
         ...question.options.map((option) => `${option.id}. ${option.text}${question.correctAnswers.includes(option.id) ? " ✓" : ""}`),
@@ -229,7 +242,7 @@ export default function QuestionsWorkspace() {
     }));
   }
 
-  function save() {
+  async function save(asCopy = false) {
     if (!questions.length) {
       notify("Алдымен оқу материалынан сұрақ құрастырыңыз.");
       return;
@@ -237,12 +250,14 @@ export default function QuestionsWorkspace() {
     const doc = makeDocument();
     const savedForm = { ...form, questionTypes: form.questionTypes.join("|") };
     try {
-      if (savedId) {
-        if (updateProject(savedId, { title: doc.title, subject: doc.subject, form: savedForm, sections: toSections(questions), document: doc })) {
+      if (savedId && !asCopy) {
+        const confirmed = await updateProject(savedId, { title: doc.title, subject: doc.subject, form: savedForm, sections: toSections(questions), document: doc }, documentVersion.current);
+        documentVersion.current = confirmed.updatedAt;
+        if (confirmed) {
           notify("Сұрақтар жинағы жобаға сақталды.");
         }
       } else {
-        const saved = addProject({
+        const saved = await addProject({
           title: doc.title,
           subject: doc.subject,
           type: "Сұрақтар",
@@ -251,6 +266,7 @@ export default function QuestionsWorkspace() {
           document: doc,
         });
         setSavedId(saved.id);
+        documentVersion.current = saved.updatedAt;
         notify("Сұрақтар «Менің жобаларым» бөліміне сақталды.");
       }
     } catch (error) {
@@ -400,7 +416,8 @@ export default function QuestionsWorkspace() {
               ))}
             </div>
           </fieldset>
-          <SourceMaterialInput text={form.sourceText} sourceName={form.sourceName} onTextChange={(value) => changeField("sourceText", value)} onSourceNameChange={(value) => changeField("sourceName", value)} label="Сұрақтарға негіз болатын оқу материалы" />
+          <label className="block text-sm font-semibold">{locale === "ru" ? "Режим генерации" : "Генерация режимі"}<select className="ul-input mt-2 w-full" value={form.generationMode} onChange={event => setForm(current => ({ ...current, generationMode: event.target.value === "topic" ? "topic" : "source" }))}><option value="source">{locale === "ru" ? "Строго по материалу" : "Тек оқу материалы бойынша"}</option><option value="topic">{locale === "ru" ? "По теме — AI-черновик" : "Тақырып бойынша — AI жобасы"}</option></select></label>
+          {form.generationMode === "source" ? <SourceMaterialInput text={form.sourceText} sourceName={form.sourceName} onTextChange={(value) => changeField("sourceText", value)} onSourceNameChange={(value) => changeField("sourceName", value)} label="Сұрақтарға негіз болатын оқу материалы" /> : <p className="rounded-lg border border-border p-3 text-xs leading-6 text-muted">{locale === "ru" ? "Материал не требуется. Ответы и соответствие программе необходимо проверить учителю." : "Оқу материалы қажет емес. Жауаптар мен бағдарламаға сәйкестікті мұғалім тексеруі керек."}</p>}
           <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-70">
             {generating ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {generating ? "Сұрақтар құрылып жатыр..." : "Материалдан сұрақ құрастыру"}
@@ -420,7 +437,7 @@ export default function QuestionsWorkspace() {
               <div className="dashboard-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                 <div><p className="text-xs font-semibold text-emerald-700">{questions.length} сұрақ · жауап кілті мұғалімге ғана көрінеді</p><h2 className="mt-1 text-base font-bold text-navy">{form.title}</h2></div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"><Save size={14} /> Сақтау</button>
+                  <button type="button" onClick={() => void save()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"><Save size={14} /> Сақтау</button>
                   <button type="button" onClick={() => navigator.clipboard.writeText(questions.map((question) => `${question.prompt}\nДұрыс жауап: ${question.correctAnswers.join(", ")}`).join("\n\n")).then(() => notify("Сұрақтар көшірілді.")).catch(() => notify("Көшіру мүмкін болмады."))} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600"><Clipboard size={14} /> Көшіру</button>
                 </div>
               </div>

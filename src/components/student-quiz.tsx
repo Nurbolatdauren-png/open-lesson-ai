@@ -186,7 +186,7 @@ export default function StudentQuiz({ code }: { code: string }) {
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-6 sm:py-10">
       <header className="mb-6 flex items-center justify-between gap-3">
-        <div><p className="text-xs font-semibold text-emerald-700">OPEN LESSON AI · ОҚУШЫ</p><h1 className="mt-1 text-xl font-extrabold text-navy">{title}</h1><p className="mt-1 text-xs text-slate-500">{name} · {code}</p></div>
+        <div><p className="text-xs font-semibold text-emerald-700">UstazLab · ОҚУШЫ</p><h1 className="mt-1 text-xl font-extrabold text-navy">{title}</h1><p className="mt-1 text-xs text-slate-500">{name} · {code}</p></div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"><Radio size={13} /> {realtimeAvailable ? "Realtime қосулы" : "Автоматты жаңарту"}</span>
       </header>
       {notice && <p role="status" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}

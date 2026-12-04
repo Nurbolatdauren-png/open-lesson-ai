@@ -51,9 +51,11 @@ export async function requireRole(allowedRoles: readonly PlatformRole[]) {
 }
 
 export function errorResponse(error: unknown) {
+  const headers: Record<string, string> = { "Cache-Control": "no-store", "X-Request-Id": crypto.randomUUID() };
   if (error instanceof ApiError) {
-    return Response.json({ error: error.message }, { status: error.status });
+    if (error.status === 429) headers["Retry-After"] = "60";
+    return Response.json({ error: error.message }, { status: error.status, headers });
   }
   logSafeError("API request failed", error);
-  return Response.json({ error: "Сұрауды орындау кезінде сервер қатесі пайда болды." }, { status: 500 });
+  return Response.json({ error: "Сұрауды орындау кезінде сервер қатесі пайда болды." }, { status: 500, headers });
 }

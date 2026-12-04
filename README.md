@@ -1,4 +1,22 @@
-# OPEN LESSON AI
+# UstazLab
+
+2026-12-04: первая итерация переработки. Подробности, ограничения и безопасный порядок применения новых миграций — в [FINAL_REPORT.md](./FINAL_REPORT.md). Полное ТЗ ещё не завершено; состояние этапов — в [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md).
+
+Новые команды проверки (Node.js 22.15+):
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+# В другом терминале: npm run dev
+npm run test:e2e
+```
+
+E2E по умолчанию использует установленный Chrome. Для другого окружения настройте `channel` в [playwright.config.ts](./playwright.config.ts). Локальные PostgreSQL-тесты выполняются в PGlite без внешней БД. Они не заменяют проверку live Supabase. Для canonical/sitemap задайте подтверждённый `NEXT_PUBLIC_SITE_URL`; при пустом значении домен не выдумывается. Старые scoped localStorage-ключи сохранены для совместимости.
+
+Для новой версии необходимо проверить и применить **обе** дополнительные миграции: [trusted_ai_usage](./supabase/migrations/20261204000000_trusted_ai_usage.sql) и [request_limits](./supabase/migrations/20261204010000_request_limits.sql). Серверный service-role key теперь обязателен для AI-учёта и лимитов загрузки/quiz. Не выкладывайте новую версию без согласованного обновления схемы. Лимит загрузки материала — 4 MB.
 
 Қазақстан мұғалімдеріне арналған сабақ материалдарын дайындау платформасы. Lareper API арқылы ҚМЖ, ашық сабақ, тапсырма, презентация, сұрақ және мұғалімге арналған AI чат генерациясы; DOCX/PDF/PPTX экспорт; Supabase арқылы realtime тестілеу бар. API кілттері тек серверде сақталады.
 

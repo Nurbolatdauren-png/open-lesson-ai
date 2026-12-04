@@ -3,6 +3,7 @@ import type {
   OpenLessonDocument,
   QuizDocument,
 } from "@/lib/education";
+import type { GameDocument } from "@/lib/games";
 
 export type ProjectType =
   | "ҚМЖ"
@@ -10,7 +11,8 @@ export type ProjectType =
   | "Презентация"
   | "Тапсырма"
   | "Тест"
-  | "Сұрақтар";
+  | "Сұрақтар"
+  | "Ойын";
 
 export interface ProjectSection {
   title: string;
@@ -23,9 +25,10 @@ export interface Project {
   subject: string;
   type: ProjectType;
   createdAt: string;
+  updatedAt?: string;
   form: Record<string, string>;
   sections: ProjectSection[];
-  document?: LessonPlanDocument | OpenLessonDocument | QuizDocument;
+  document?: LessonPlanDocument | OpenLessonDocument | QuizDocument | GameDocument;
 }
 
 export const projectRoutes: Record<ProjectType, string> = {
@@ -35,6 +38,7 @@ export const projectRoutes: Record<ProjectType, string> = {
   Тапсырма: "/tasks",
   Тест: "/quiz",
   Сұрақтар: "/questions",
+  Ойын: "/games/create",
 };
 
 export function projectPlainText(project: Pick<Project, "title" | "sections">) {

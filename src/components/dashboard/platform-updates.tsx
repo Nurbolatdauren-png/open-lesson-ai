@@ -4,7 +4,7 @@ import { ArrowRight, CheckCircle2, LockKeyhole, Sparkles } from "lucide-react";
 const updates = [
   {
     icon: Sparkles,
-    title: "OPEN LESSON AI генерациясы",
+    title: "UstazLab генерациясы",
     text: "Серверде Lareper API кілті мен қолжетімді модель бапталғанда сабақ материалдарын жасаңыз.",
     href: "/settings",
     color: "text-purple-600",

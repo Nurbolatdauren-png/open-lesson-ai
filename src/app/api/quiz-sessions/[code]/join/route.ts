@@ -5,6 +5,7 @@ import { createQuizGuestCookie, readQuizGuestParticipantId } from "@/lib/realtim
 import { broadcastSessionUpdate } from "@/lib/supabase/broadcast";
 import { ApiError, errorResponse } from "@/lib/supabase/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { enforceRequestLimit, publicRequestIdentity } from "@/lib/request-limit";
 
 const joinSchema = z.object({ displayName: z.string().trim().min(1).max(80) });
 
@@ -14,6 +15,7 @@ export async function GET(request: Request, context: RouteContext<"/api/quiz-ses
     if (!/^[A-F0-9]{10}$/i.test(code)) throw new ApiError("Сессия коды дұрыс емес.", 400);
     const participantId = readQuizGuestParticipantId(request, code);
     if (!participantId) throw new ApiError("Қатысушы сеансы табылмады. Тестке қайта қосылыңыз.", 401);
+    await enforceRequestLimit("quiz_poll", participantId);
     const supabase = getSupabaseAdminClient();
     const { data: session, error: sessionError } = await supabase
       .from("quiz_sessions")
@@ -51,6 +53,7 @@ export async function POST(request: Request, context: RouteContext<"/api/quiz-se
     if (!/^[A-F0-9]{10}$/i.test(code)) throw new ApiError("Сессия коды дұрыс емес.", 400);
     const body = joinSchema.safeParse(await request.json());
     if (!body.success) throw new ApiError("Атыңызды 1–80 таңба аралығында енгізіңіз.", 400);
+    await enforceRequestLimit("quiz_join", publicRequestIdentity(request));
 
     const supabase = getSupabaseAdminClient();
     const { data: session, error: sessionError } = await supabase

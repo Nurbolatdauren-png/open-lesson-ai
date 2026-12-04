@@ -365,7 +365,7 @@ export default function SettingsPage() {
         checked={profile?.notification_preferences[key] ?? true}
         disabled={!profile || saving}
         onChange={(event) => void changeNotifications(key, event.target.checked)}
-        className="h-4 w-4 accent-[#244B36]"
+        className="h-4 w-4 accent-[#315BD6]"
       />
     </label>
   );
@@ -393,9 +393,9 @@ export default function SettingsPage() {
       ) : (
         <>
           <section className="dashboard-card p-5 sm:p-7">
-            <div className="mb-6 flex items-center gap-3"><UserRound size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">Аккаунт</h2><p className="text-xs text-slate-400">Профиль деректері Supabase-та сақталады.</p></div></div>
+            <div className="mb-6 flex items-center gap-3"><UserRound size={19} className="text-[#315BD6]" /><div><h2 className="font-bold text-navy">Аккаунт</h2><p className="text-xs text-slate-400">Профиль деректері Supabase-та сақталады.</p></div></div>
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-              <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EDF1E9] text-2xl font-bold text-[#244B36]">
+              <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EDF2FF] text-2xl font-bold text-[#315BD6]">
                 {profile.avatar_url ? <Image src={profile.avatar_url} alt="Профиль аватары" width={96} height={96} unoptimized className="h-full w-full object-cover" /> : profile.full_name.trim().charAt(0).toUpperCase() || "М"}
               </div>
               <div className="space-y-2">
@@ -410,13 +410,13 @@ export default function SettingsPage() {
             <form onSubmit={saveName} className="mt-7 grid gap-4 sm:grid-cols-2">
               <label>
                 <span className="mb-2 block text-sm font-semibold text-slate-700">Аты-жөні</span>
-                <input required minLength={2} name="fullName" defaultValue={profile.full_name || teacherName} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-[#78866A] focus:bg-white focus:ring-4 focus:ring-[#EDF1E9]" />
+                <input required minLength={2} name="fullName" defaultValue={profile.full_name || teacherName} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-[#6679B5] focus:bg-white focus:ring-4 focus:ring-[#EDF2FF]" />
               </label>
               <label>
                 <span className="mb-2 block text-sm font-semibold text-slate-700">Email</span>
                 <input value={profile.email} readOnly className="h-11 w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-sm text-slate-500 outline-none" />
               </label>
-              <div className="sm:col-span-2"><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#244B36] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1A3928] disabled:opacity-60"><Save size={15} /> Аты-жөнін сақтау</button></div>
+              <div className="sm:col-span-2"><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#315BD6] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#254BC0] disabled:opacity-60"><Save size={15} /> Аты-жөнін сақтау</button></div>
             </form>
 
             <div className="mt-7 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-3">
@@ -427,33 +427,33 @@ export default function SettingsPage() {
           </section>
 
           <section className="dashboard-card p-5 sm:p-7">
-            <div className="mb-5 flex items-center gap-3"><Sun size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">Интерфейс</h2><p className="text-xs text-slate-400">Тақырып барлық бетте сақталады.</p></div></div>
+            <div className="mb-5 flex items-center gap-3"><Sun size={19} className="text-[#315BD6]" /><div><h2 className="font-bold text-navy">Интерфейс</h2><p className="text-xs text-slate-400">Тақырып барлық бетте сақталады.</p></div></div>
             <div className="flex flex-wrap gap-3">
-              <button type="button" onClick={() => void changeTheme("light")} aria-pressed={theme === "light"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "light" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}><Sun size={17} /> Жарық режим</button>
-              <button type="button" onClick={() => void changeTheme("dark")} aria-pressed={theme === "dark"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "dark" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}><Moon size={17} /> Қараңғы режим</button>
+              <button type="button" onClick={() => void changeTheme("light")} aria-pressed={theme === "light"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "light" ? "border-[#6679B5] bg-[#EDF2FF] text-[#315BD6]" : "border-slate-200 text-slate-600"}`}><Sun size={17} /> Жарық режим</button>
+              <button type="button" onClick={() => void changeTheme("dark")} aria-pressed={theme === "dark"} disabled={saving} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${theme === "dark" ? "border-[#6679B5] bg-[#EDF2FF] text-[#315BD6]" : "border-slate-200 text-slate-600"}`}><Moon size={17} /> Қараңғы режим</button>
             </div>
             <div className="mt-5 border-t border-slate-100 pt-5">
               <p className="mb-3 text-sm font-semibold text-slate-700">{translations[locale].language.label}</p>
               <div className="flex flex-wrap gap-3">
-                <button type="button" onClick={() => changeLocale("kk")} aria-pressed={profile.locale === "kk"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "kk" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.kazakh} · KZ</button>
-                <button type="button" onClick={() => changeLocale("ru")} aria-pressed={profile.locale === "ru"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "ru" ? "border-[#78866A] bg-[#EDF1E9] text-[#244B36]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.russian} · RU</button>
+                <button type="button" onClick={() => changeLocale("kk")} aria-pressed={profile.locale === "kk"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "kk" ? "border-[#6679B5] bg-[#EDF2FF] text-[#315BD6]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.kazakh} · KZ</button>
+                <button type="button" onClick={() => changeLocale("ru")} aria-pressed={profile.locale === "ru"} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${profile.locale === "ru" ? "border-[#6679B5] bg-[#EDF2FF] text-[#315BD6]" : "border-slate-200 text-slate-600"}`}>{translations[locale].language.russian} · RU</button>
               </div>
             </div>
           </section>
 
           <section className="dashboard-card p-5 sm:p-7">
-            <div className="mb-3 flex items-center gap-3"><Bell size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">Хабарландырулар</h2><p className="text-xs text-slate-400">Жеке қалауларыңызды таңдаңыз.</p></div></div>
+            <div className="mb-3 flex items-center gap-3"><Bell size={19} className="text-[#315BD6]" /><div><h2 className="font-bold text-navy">Хабарландырулар</h2><p className="text-xs text-slate-400">Жеке қалауларыңызды таңдаңыз.</p></div></div>
             {checkNotification("new_messages", "Жаңа хабарламалар")}
             <div className="border-t border-slate-100">{checkNotification("admin_replies", "Әкімші жауаптары")}</div>
             <div className="border-t border-slate-100">{checkNotification("system", "Жүйелік хабарландырулар")}</div>
           </section>
 
           <section className="dashboard-card p-5 sm:p-7">
-            <div className="mb-5 flex items-center gap-3"><LockKeyhole size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">Қауіпсіздік</h2><p className="text-xs text-slate-400">Құпиясөз бен аккаунтты басқару.</p></div></div>
+            <div className="mb-5 flex items-center gap-3"><LockKeyhole size={19} className="text-[#315BD6]" /><div><h2 className="font-bold text-navy">Қауіпсіздік</h2><p className="text-xs text-slate-400">Құпиясөз бен аккаунтты басқару.</p></div></div>
             <form onSubmit={changePassword} className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <label className="flex-1">
                 <span className="mb-2 block text-sm font-semibold text-slate-700">Жаңа құпиясөз</span>
-                <input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-[#78866A] focus:bg-white focus:ring-4 focus:ring-[#EDF1E9]" placeholder="Кемінде 8 таңба" />
+                <input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm outline-none focus:border-[#6679B5] focus:bg-white focus:ring-4 focus:ring-[#EDF2FF]" placeholder="Кемінде 8 таңба" />
               </label>
               <button type="submit" disabled={passwordBusy || !password} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{passwordBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Check size={15} />} Құпиясөзді өзгерту</button>
             </form>
@@ -464,7 +464,7 @@ export default function SettingsPage() {
           </section>
 
           <section className="dashboard-card space-y-4 p-5 sm:p-7">
-            <div className="flex items-center gap-3"><Wifi size={19} className="text-[#244B36]" /><div><h2 className="font-bold text-navy">AI және платформа</h2><p className="text-xs text-slate-400">OPEN LESSON AI · 1.0.0</p></div></div>
+            <div className="flex items-center gap-3"><Wifi size={19} className="text-[#315BD6]" /><div><h2 className="font-bold text-navy">AI және платформа</h2><p className="text-xs text-slate-400">UstazLab · 1.0.0</p></div></div>
             <p className="max-w-3xl text-sm leading-6 text-slate-500">AI сұраулары серверден Lareper API-ге жіберіледі. Құпия кілттер браузерге берілмейді. Қолданба деректері мен аккаунт қауіпсіздігі Supabase және Row Level Security арқылы басқарылады.</p>
             <button type="button" onClick={() => void checkAiConnection()} disabled={checkingAi} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">{checkingAi ? <LoaderCircle size={16} className="animate-spin" /> : <Wifi size={16} />}{checkingAi ? "API тексеріліп жатыр..." : "Lareper API-ді тексеру"}</button>
             {aiCheckMessage && <p role="status" className="text-sm leading-6 text-slate-600">{aiCheckMessage}</p>}

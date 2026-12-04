@@ -26,7 +26,7 @@ export default function WelcomeSection({ teacherName = "Мұғалім" }: { tea
           </p>
         </div>
 
-        <Link href="/planner" className="group flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#244B36] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928]">
+        <Link href="/planner" className="group flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#315BD6] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#254BC0]">
           <Sparkles size={17} />
 
           + Жаңа ҚМЖ жасау

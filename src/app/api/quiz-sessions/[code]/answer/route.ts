@@ -4,6 +4,7 @@ import { gradeResponse } from "@/lib/realtime-quiz";
 import { readQuizGuestParticipantId } from "@/lib/realtime-quiz-guest";
 import { ApiError, errorResponse } from "@/lib/supabase/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { enforceRequestLimit } from "@/lib/request-limit";
 
 const answerSchema = z.object({
   questionId: z.string().min(1).max(80),
@@ -18,6 +19,7 @@ export async function POST(request: Request, context: RouteContext<"/api/quiz-se
     if (!body.success) throw new ApiError("Жауап пішімі жарамсыз.", 400);
     const participantId = readQuizGuestParticipantId(request, code);
     if (!participantId) throw new ApiError("Қатысушы сеансы жарамсыз немесе аяқталған.", 401);
+    await enforceRequestLimit("quiz_answer", participantId);
 
     const supabase = getSupabaseAdminClient();
     const { data: session, error: sessionError } = await supabase

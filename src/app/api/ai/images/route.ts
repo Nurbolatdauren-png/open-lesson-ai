@@ -5,7 +5,7 @@ import {
   lareperErrorMessage,
   LareperError,
 } from "@/lib/ai/lareper";
-import { startAiUsage } from "@/lib/ai/rate-limit";
+import { getAiUsageClient, startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
 import { createUserNotification } from "@/lib/supabase/notifications";
@@ -182,7 +182,7 @@ export async function POST(request: Request) {
         metadata: { assetId: asset.id, assetType: "image" },
       });
       const result = await signedAsset(supabase, asset);
-      const { error: logError } = await supabase
+      const { error: logError } = await getAiUsageClient()
         .from("ai_usage_logs")
         .update({
           status: "complete",
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
       }
       return Response.json({ asset: result }, { status: 201 });
     } catch (error) {
-      const { error: logError } = await supabase
+      const { error: logError } = await getAiUsageClient()
         .from("ai_usage_logs")
         .update({ status: "failed" })
         .eq("id", usage.id)

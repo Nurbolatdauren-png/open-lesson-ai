@@ -80,7 +80,7 @@ function WorkSpaceContent() {
 
   async function duplicate(project: Project) {
     try {
-      addProject({
+      await addProject({
         title: `${project.title} (көшірме)`,
         subject: project.subject,
         type: project.type,
@@ -94,16 +94,16 @@ function WorkSpaceContent() {
     }
   }
 
-  function remove(project: Project) {
+  async function remove(project: Project) {
     if (!window.confirm(`«${project.title}» құжатын жоясыз ба?`)) return;
-    if (deleteProject(project.id)) {
+    try { if (await deleteProject(project.id)) {
       setFavorites((current) => {
         const next = { ...current };
         delete next[project.id];
         return next;
       });
       notify("Құжат жойылды.");
-    }
+    } } catch (error) { notify(error instanceof Error ? error.message : "Құжат жойылмады."); }
   }
 
   const recent = [...projects].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
@@ -126,8 +126,8 @@ function WorkSpaceContent() {
       </section>
 
       <section id="recent" className="dashboard-card p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-2"><Clock3 size={17} className="text-[#244B36]" /><h2 className="font-bold text-navy">Жақында ашылған жобалар</h2></div>
-        {recent.length ? <div className="grid gap-3 md:grid-cols-3">{recent.map((project) => <Link key={project.id} href={`${projectRoutes[project.type]}?edit=${encodeURIComponent(project.id)}`} className="rounded-xl border border-slate-100 p-4 transition hover:border-[#C6CEC0] hover:bg-[#F6F7F4]"><p className="line-clamp-1 text-sm font-bold text-navy">{project.title}</p><p className="mt-1 text-xs text-slate-400">{project.type} · {project.subject}</p></Link>)}</div> : <p className="text-sm text-slate-400">Құжаттар жасалған соң осында көрсетіледі.</p>}
+        <div className="mb-4 flex items-center gap-2"><Clock3 size={17} className="text-[#315BD6]" /><h2 className="font-bold text-navy">Жақында ашылған жобалар</h2></div>
+        {recent.length ? <div className="grid gap-3 md:grid-cols-3">{recent.map((project) => <Link key={project.id} href={`${projectRoutes[project.type]}?edit=${encodeURIComponent(project.id)}`} className="rounded-xl border border-slate-100 p-4 transition hover:border-[#C6CEC0] hover:bg-[#F8F9FC]"><p className="line-clamp-1 text-sm font-bold text-navy">{project.title}</p><p className="mt-1 text-xs text-slate-400">{project.type} · {project.subject}</p></Link>)}</div> : <p className="text-sm text-slate-400">Құжаттар жасалған соң осында көрсетіледі.</p>}
       </section>
 
       <section id="documents" className="dashboard-card space-y-5 p-5 sm:p-6">

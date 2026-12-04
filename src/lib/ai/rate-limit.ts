@@ -1,4 +1,6 @@
+import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ApiError } from "@/lib/supabase/auth";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import { logSafeError, supabaseFailureMessage } from "@/lib/supabase/diagnostics";
@@ -10,7 +12,9 @@ export async function startAiUsage(
   operation: string,
   usageMetadata: Json,
 ) {
-  const { data, error } = await supabase.rpc("start_ai_usage", {
+  // The caller authenticates the teacher; usage accounting never uses browser grants.
+  void supabase;
+  const { data, error } = await getAiUsageClient().rpc("start_ai_usage", {
     p_teacher_id: teacherId,
     p_provider: "lareper",
     p_model: model,
@@ -32,4 +36,12 @@ export async function startAiUsage(
     throw new ApiError("AI сұрауын тіркеу мүмкін болмады: Supabase RPC сұрау идентификаторын қайтармады.", 503);
   }
   return { id: data };
+}
+
+export function getAiUsageClient() {
+  try {
+    return getSupabaseAdminClient();
+  } catch {
+    throw new ApiError("AI есебін жүргізу үшін сервер конфигурациясы толық емес.", 503);
+  }
 }

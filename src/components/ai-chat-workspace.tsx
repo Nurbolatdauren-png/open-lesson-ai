@@ -366,23 +366,23 @@ export default function AiChatWorkspace() {
     return (
       <div className="mx-auto max-w-[880px] space-y-6">
         <section>
-          <p className="text-sm font-semibold text-[#78866A]">AI жұмыс кеңістігі</p>
+          <p className="text-sm font-semibold text-[#6679B5]">AI жұмыс кеңістігі</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-navy">Мұғалімге арналған AI көмекші</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Диалогтар Supabase-та аккаунтыңызға байланыстырылып сақталады. Жалғастыру үшін мұғалім аккаунтына кіріңіз.</p>
         </section>
         <form onSubmit={handleAuth} className="dashboard-card max-w-lg space-y-4 p-6">
           <div className="flex gap-2">
-            <button type="button" onClick={() => setAuthMode("signIn")} aria-pressed={authMode === "signIn"} className={`rounded-lg px-3 py-2 text-sm font-semibold ${authMode === "signIn" ? "bg-[#EDF1E9] text-[#244B36]" : "text-slate-500"}`}>Кіру</button>
-            <button type="button" onClick={() => setAuthMode("signUp")} aria-pressed={authMode === "signUp"} className={`rounded-lg px-3 py-2 text-sm font-semibold ${authMode === "signUp" ? "bg-[#EDF1E9] text-[#244B36]" : "text-slate-500"}`}>Тіркелу</button>
+            <button type="button" onClick={() => setAuthMode("signIn")} aria-pressed={authMode === "signIn"} className={`rounded-lg px-3 py-2 text-sm font-semibold ${authMode === "signIn" ? "bg-[#EDF2FF] text-[#315BD6]" : "text-slate-500"}`}>Кіру</button>
+            <button type="button" onClick={() => setAuthMode("signUp")} aria-pressed={authMode === "signUp"} className={`rounded-lg px-3 py-2 text-sm font-semibold ${authMode === "signUp" ? "bg-[#EDF2FF] text-[#315BD6]" : "text-slate-500"}`}>Тіркелу</button>
           </div>
           <label className="block text-sm font-medium text-slate-700">Email
-            <input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 outline-none focus:border-[#78866A]" />
+            <input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 outline-none focus:border-[#6679B5]" />
           </label>
           <label className="block text-sm font-medium text-slate-700">Құпиясөз
-            <input required type="password" autoComplete={authMode === "signIn" ? "current-password" : "new-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 outline-none focus:border-[#78866A]" />
+            <input required type="password" autoComplete={authMode === "signIn" ? "current-password" : "new-password"} minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 outline-none focus:border-[#6679B5]" />
           </label>
           {errorMessage && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p>}
-          <button type="submit" disabled={authBusy || !supabase} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#244B36] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="submit" disabled={authBusy || !supabase} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#315BD6] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {authBusy && <LoaderCircle size={16} className="animate-spin" />}
             {authMode === "signIn" ? "Аккаунтқа кіру" : "Мұғалім ретінде тіркелу"}
           </button>
@@ -397,12 +397,12 @@ export default function AiChatWorkspace() {
     <div className="mx-auto grid min-h-[calc(100vh-150px)] max-w-[1500px] gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
       <aside className="dashboard-card flex min-h-[260px] flex-col overflow-hidden">
         <div className="border-b border-slate-100 p-4">
-          <button type="button" onClick={startNewChat} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#244B36] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#1A3928]">
+          <button type="button" onClick={startNewChat} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#315BD6] px-3 py-2.5 text-sm font-semibold text-white hover:bg-[#254BC0]">
             <MessageSquarePlus size={16} /> Жаңа чат
           </button>
           <label className="relative mt-3 block">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Диалогтарды іздеу" placeholder="Диалогтарды іздеу" className="h-9 w-full rounded-lg border border-slate-200 bg-[#F6F7F4] pl-9 pr-3 text-xs outline-none focus:border-[#78866A]" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Диалогтарды іздеу" placeholder="Диалогтарды іздеу" className="h-9 w-full rounded-lg border border-slate-200 bg-[#F8F9FC] pl-9 pr-3 text-xs outline-none focus:border-[#6679B5]" />
           </label>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -410,7 +410,7 @@ export default function AiChatWorkspace() {
             <p className="px-3 py-5 text-xs leading-5 text-slate-400">{query ? "Сәйкес диалог табылмады." : "Әзірге сақталған диалог жоқ."}</p>
           ) : visibleConversations.map((conversation) => (
             <div key={conversation.id} className="group relative flex items-center">
-              <button type="button" onClick={() => void loadConversation(conversation.id)} className={`min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left text-xs ${conversation.id === conversationId ? "bg-[#EDF1E9] text-[#244B36]" : "text-slate-600 hover:bg-slate-50"}`}>
+              <button type="button" onClick={() => void loadConversation(conversation.id)} className={`min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left text-xs ${conversation.id === conversationId ? "bg-[#EDF2FF] text-[#315BD6]" : "text-slate-600 hover:bg-slate-50"}`}>
                 <span className="block truncate font-semibold">{conversation.title}</span>
                 <span className="mt-1 block text-[10px] opacity-70">{new Date(conversation.updated_at).toLocaleDateString("kk-KZ")}</span>
               </button>
@@ -432,7 +432,7 @@ export default function AiChatWorkspace() {
       <section className="dashboard-card flex min-h-[560px] flex-col overflow-hidden">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EDF1E9] text-[#244B36]"><Bot size={19} /></div>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FF] text-[#315BD6]"><Bot size={19} /></div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-semibold text-navy">{activeTitle || "AI Ассистент"}</h1>
               <p className="text-[11px] text-slate-500">{aiConfigured ? "Lareper серверде бапталған" : "Lareper API бапталмаған"}</p>
@@ -441,7 +441,7 @@ export default function AiChatWorkspace() {
           <label className="flex items-center gap-2 text-xs text-slate-500">
             Режим
             <span className="relative">
-              <select value={mode} onChange={(event) => setMode(event.target.value as AiMode)} className="h-9 max-w-[175px] appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none focus:border-[#78866A]">
+              <select value={mode} onChange={(event) => setMode(event.target.value as AiMode)} className="h-9 max-w-[175px] appearance-none rounded-lg border border-slate-200 bg-white pl-3 pr-8 text-xs font-medium text-slate-700 outline-none focus:border-[#6679B5]">
                 {modes.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
               <ChevronDown size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -461,24 +461,24 @@ export default function AiChatWorkspace() {
             <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500"><LoaderCircle size={16} className="animate-spin" /> Диалог ашылып жатыр...</div>
           ) : messages.length === 0 ? (
             <div className="mx-auto flex max-w-[700px] flex-col items-center py-8 text-center sm:py-14">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E4E7E0] bg-[#EDF1E9] text-[#244B36]"><WandSparkles size={24} /></div>
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#EDF2FF] text-[#315BD6]"><WandSparkles size={24} /></div>
               <h2 className="mt-5 text-xl font-semibold tracking-tight text-navy">Сабаққа дайындықты бірге бастаңыз</h2>
               <p className="mt-2 max-w-lg text-sm leading-6 text-slate-500">Пән, сынып, тақырып және оқу мақсатын жазыңыз. Жауап Lareper арқылы серверде жасалып, диалогыңыз аккаунтыңызда сақталады.</p>
               <div className="mt-6 grid w-full gap-2 text-left sm:grid-cols-3">
                 {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => void sendMessage(undefined, suggestion)} disabled={!aiConfigured} className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600 transition hover:border-[#78866A] hover:bg-[#F6F7F4] disabled:cursor-not-allowed disabled:opacity-50">{suggestion}</button>
+                  <button key={suggestion} type="button" onClick={() => void sendMessage(undefined, suggestion)} disabled={!aiConfigured} className="rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600 transition hover:border-[#6679B5] hover:bg-[#F8F9FC] disabled:cursor-not-allowed disabled:opacity-50">{suggestion}</button>
                 ))}
               </div>
             </div>
           ) : messages.map((message) => (
             <article key={message.id} className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-              {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF1E9] text-[#244B36]"><Bot size={16} /></div>}
-              <div className={`max-w-[min(85%,780px)] rounded-xl px-4 py-3 ${message.role === "user" ? "bg-[#244B36] text-white" : "border border-slate-100 bg-[#FBFCFA] text-slate-700"}`}>
+              {message.role === "assistant" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FF] text-[#315BD6]"><Bot size={16} /></div>}
+              <div className={`max-w-[min(85%,780px)] rounded-xl px-4 py-3 ${message.role === "user" ? "bg-[#315BD6] text-white" : "border border-slate-100 bg-[#FBFCFA] text-slate-700"}`}>
                 <div className="mb-1 flex items-center gap-2 text-[10px] font-semibold opacity-70">{message.role === "user" ? <><UserRound size={12} /> Сіз</> : <><Bot size={12} /> AI көмекші</>}</div>
                 {message.content ? <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-6">{message.content}</pre> : message.streaming ? <span className="inline-flex items-center gap-2 py-1 text-xs text-slate-400"><LoaderCircle size={13} className="animate-spin" /> Жауап дайындалып жатыр...</span> : null}
-                {message.streaming && message.content && <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-[#78866A] align-middle" />}
+                {message.streaming && message.content && <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-[#6679B5] align-middle" />}
                 {message.role === "assistant" && message.content && !message.streaming && (
-                  <button type="button" onClick={() => void copyMessage(message.content)} aria-label="Жауапты көшіру" className="mt-2 inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-[#244B36]"><Copy size={12} /> Көшіру</button>
+                  <button type="button" onClick={() => void copyMessage(message.content)} aria-label="Жауапты көшіру" className="mt-2 inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-[#315BD6]"><Copy size={12} /> Көшіру</button>
                 )}
               </div>
               {message.role === "user" && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0F1EF] text-slate-500"><UserRound size={16} /></div>}
@@ -495,7 +495,7 @@ export default function AiChatWorkspace() {
         )}
 
         <form onSubmit={(event) => void sendMessage(event)} className="border-t border-slate-100 p-3 sm:p-5">
-          <div className="mx-auto max-w-[900px] rounded-xl border border-slate-200 bg-white focus-within:border-[#78866A]">
+          <div className="mx-auto max-w-[900px] rounded-xl border border-slate-200 bg-white focus-within:border-[#6679B5]">
             <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
@@ -507,7 +507,7 @@ export default function AiChatWorkspace() {
               {busy ? (
                 <button type="button" onClick={() => abortRef.current?.abort()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Square size={12} /> Тоқтату</button>
               ) : (
-                <button type="submit" disabled={!input.trim() || !aiConfigured} aria-label="Хабарлама жіберу" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#244B36] text-white hover:bg-[#1A3928] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={17} /></button>
+                <button type="submit" disabled={!input.trim() || !aiConfigured} aria-label="Хабарлама жіберу" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#315BD6] text-white hover:bg-[#254BC0] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={17} /></button>
               )}
             </div>
           </div>

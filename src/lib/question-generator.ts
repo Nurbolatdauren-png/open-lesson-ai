@@ -158,7 +158,7 @@ function buildQuestion(
     type,
     prompt: `${header}Әр үзіндіні оның дереккөздегі нақты жалғасымен сәйкестендіріңіз. Жауап үлгісі: L1–R2.`,
     options: [...left, ...right],
-    correctAnswers: pairs.map((_, pairIndex) => `L${pairIndex + 1}–R${pairs.length - pairIndex}`),
+    correctAnswers: pairs.map((_, pairIndex) => `L${pairIndex + 1}–R${pairIndex + 1}`),
     explanation: "Әр жұп бастапқы материалдағы бір сөйлемді толық қалпына келтіреді.",
     difficulty,
     points,
@@ -169,6 +169,7 @@ function buildQuestion(
 
 function verifyQuestions(questions: QuizQuestion[], setup: QuizSetup, sourceText: string) {
   const parsed = questions.map((question) => quizQuestionSchema.parse(question));
+  validateAnswerKeys(parsed);
   const source = normalizeText(sourceText);
   for (const question of parsed) {
     if (!question.prompt.toLocaleLowerCase("kk").includes(setup.topic.toLocaleLowerCase("kk"))) {
@@ -233,4 +234,34 @@ function normalizeText(text: string) {
 
 export function validateQuizQuestions(questions: QuizQuestion[]) {
   return quizQuestionSchema.array().min(1).safeParse(questions);
+}
+
+function validateAnswerKeys(questions: QuizQuestion[]) {
+  for (const question of questions) {
+    const ids = question.options.map(option => option.id);
+    if (new Set(ids).size !== ids.length || new Set(question.correctAnswers).size !== question.correctAnswers.length) {
+      throw new QuestionGenerationError("Жауап нұсқалары немесе кілттері қайталанады.");
+    }
+    if (["Бір дұрыс жауап", "Бірнеше дұрыс жауап", "Дұрыс / бұрыс"].includes(question.type)) {
+      if (ids.length < 2 || question.correctAnswers.some(answer => !ids.includes(answer)) ||
+        (question.type !== "Бірнеше дұрыс жауап" && question.correctAnswers.length !== 1) ||
+        (question.type === "Бірнеше дұрыс жауап" && question.correctAnswers.length < 2)) {
+        throw new QuestionGenerationError("Сұрақтың жауап кілті жарамсыз.");
+      }
+    }
+    if (question.type === "Сәйкестендіру") {
+      for (const answer of question.correctAnswers) {
+        const pair = answer.split(/[–—]/).map(part => part.trim());
+        if (pair.length !== 2 || pair[0] === pair[1] || pair.some(id => !ids.includes(id))) {
+          throw new QuestionGenerationError("Сәйкестендіру жұптары жарамсыз.");
+        }
+      }
+    }
+  }
+}
+
+export function validateTopicQuestions(questions: QuizQuestion[]) {
+  const parsed = quizQuestionSchema.array().min(1).parse(questions);
+  validateAnswerKeys(parsed);
+  return parsed;
 }

@@ -324,6 +324,10 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      consume_request_limit: {
+        Args: { p_key: string; p_limit: number };
+        Returns: boolean;
+      };
       start_ai_usage: {
         Args: {
           p_teacher_id: string;
