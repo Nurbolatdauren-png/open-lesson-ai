@@ -273,11 +273,12 @@ function openAiMessages(messages: AiMessage[]) {
 
 export async function createLareperCompletionWithMetadata(
   messages: AiMessage[],
-  options: { json?: boolean; maxTokens?: number; temperature?: number } = {},
+  options: { json?: boolean; maxTokens?: number; temperature?: number; signal?: AbortSignal } = {},
 ): Promise<LareperCompletionResult> {
   const selectedProvider = provider();
   const model = getModel(selectedProvider);
-  const signal = AbortSignal.timeout(requestTimeoutMs);
+  const timeout = AbortSignal.timeout(requestTimeoutMs);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const response = selectedProvider === "openai"
     ? await requestLareper(selectedProvider, "chat/completions", {
       model,
@@ -364,7 +365,7 @@ export async function createLareperCompletionWithMetadata(
 
 export async function createLareperCompletion(
   messages: AiMessage[],
-  options: { json?: boolean; maxTokens?: number; temperature?: number } = {},
+  options: { json?: boolean; maxTokens?: number; temperature?: number; signal?: AbortSignal } = {},
 ) {
   const result = await createLareperCompletionWithMetadata(messages, options);
   return result.content;

@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/education";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { Locale } from "@/lib/i18n";
+import { gameDocumentSchema } from "@/lib/games";
 
 const PROJECTS_KEY = "open-lesson-ai:projects";
 const THEME_KEY = "open-lesson-ai:theme";
@@ -30,9 +32,9 @@ interface AppContextValue {
   theme: "light" | "dark";
   locale: Locale;
   teacherName: string;
-  addProject: (project: Omit<Project, "id" | "createdAt">) => Project;
-  updateProject: (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>) => boolean;
-  deleteProject: (id: string) => boolean;
+  addProject: (project: Omit<Project, "id" | "createdAt">) => Promise<Project>;
+  updateProject: (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>, expectedUpdatedAt?: string) => Promise<Project>;
+  deleteProject: (id: string) => Promise<boolean>;
   setTheme: (theme: "light" | "dark") => void;
   setLocale: (locale: Locale) => void;
   setTeacherName: (name: string) => void;
@@ -46,8 +48,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isPublicRoute = pathname === "/" || pathname === "/support-project" ||
     pathname === "/login" || pathname === "/register" ||
     pathname === "/forgot-password" || pathname === "/reset-password" ||
-    pathname === "/auth/callback" || pathname.startsWith("/join/");
+    pathname === "/auth/callback" || pathname.startsWith("/join/") || pathname === "/games" || pathname.startsWith("/games/");
   const [projects, setProjects] = useState<Project[]>([]);
+  const projectsRef = useRef<Project[]>([]);
+  const currentScope = useRef<string | null>(null);
+  const mutationPending = useRef(false);
   const [hydrated, setHydrated] = useState(false);
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [theme, setThemeState] = useState<"light" | "dark">("light");
@@ -73,6 +78,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (savedLocale === "kk" || savedLocale === "ru") setLocaleState(savedLocale);
       setHydrated(false);
       setScopeId(userId);
+      currentScope.current = userId;
+      projectsRef.current = [];
       setProjects([]);
       setThemeState("light");
       setTeacherNameState("Мұғалім");
@@ -81,7 +88,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const savedProjects = localStorage.getItem(`${PROJECTS_KEY}:${scope}`);
         if (savedProjects) {
           const parsed: unknown = JSON.parse(savedProjects);
-          if (Array.isArray(parsed) && parsed.every(isProject)) setProjects(parsed);
+          if (Array.isArray(parsed) && parsed.every(isProject)) { projectsRef.current = parsed; setProjects(parsed); }
           else if (Array.isArray(parsed)) throw new Error("Сақталған жобалардың пішімі жарамсыз.");
         }
         const savedTheme = localStorage.getItem(`${THEME_KEY}:${scope}`);
@@ -102,11 +109,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           if (active && activeScope === userId) {
             const preferredLocale = savedUserLocale === "kk" || savedUserLocale === "ru"
-              ? savedUserLocale
+              ? result.profile.locale
               : savedGuestLocale === "kk" || savedGuestLocale === "ru"
                 ? savedGuestLocale
                 : result.profile.locale;
             setLocaleState(preferredLocale);
+            if (result.profile.theme === "light" || result.profile.theme === "dark") {
+              setThemeState(result.profile.theme);
+              localStorage.setItem(`${THEME_KEY}:${userId}`, result.profile.theme);
+            }
+            if (typeof result.profile.full_name === "string" && result.profile.full_name.trim()) {
+              setTeacherNameState(result.profile.full_name);
+              localStorage.setItem(`${PROFILE_KEY}:${userId}`, result.profile.full_name);
+            }
             localStorage.setItem(localeStorageKey(userId), preferredLocale);
             if (!savedUserLocale && savedGuestLocale) {
               localStorage.removeItem(localeStorageKey(null));
@@ -138,6 +153,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const merged = new Map(current.map((project) => [project.id, project]));
             for (const project of remoteProjects) merged.set(project.id, project);
             const next = [...merged.values()].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+            projectsRef.current = next;
             try {
               localStorage.setItem(`${PROJECTS_KEY}:${userId}`, JSON.stringify(next));
             } catch {
@@ -179,19 +195,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [isPublicRoute, notify]);
 
   const commitProjects = useCallback((next: Project[]) => {
+    projectsRef.current = next;
+    setProjects(next);
     try {
       localStorage.setItem(`${PROJECTS_KEY}:${scopeId || "guest"}`, JSON.stringify(next));
-      setProjects(next);
-      return true;
     } catch {
-      notify("Жобаларды сақтау мүмкін болмады. Браузер жадында орын жеткіліксіз.");
-      return false;
+      notify("Құжат серверде сақталды. Браузердегі көшірмеге орын жеткіліксіз.");
     }
+    return true;
   }, [notify, scopeId]);
 
   const syncRemoteProject = useCallback(async (project: Project) => {
-    if (!scopeId) return;
-    try {
+    if (!scopeId) throw new Error("Құжатты сақтау үшін аккаунтқа кіріңіз.");
       const response = await fetch("/api/workspace/documents", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -201,14 +216,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result: unknown = await response.json();
         throw new Error(readApiError(result, "Құжат Supabase-та сақталмады."));
       }
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Құжат Supabase-та сақталмады.");
-    }
-  }, [notify, scopeId]);
+      const result: unknown = await response.json();
+      if (!result || typeof result !== "object" || !("document" in result) || !result.document || typeof result.document !== "object" || !("updated_at" in result.document) || typeof result.document.updated_at !== "string") throw new Error("Сервер сақтау нұсқасын қайтармады.");
+      return {...project, updatedAt: result.document.updated_at};
+  }, [scopeId]);
 
   const deleteRemoteProject = useCallback(async (id: string) => {
-    if (!scopeId) return;
-    try {
+    if (!scopeId) throw new Error("Құжатты жою үшін аккаунтқа кіріңіз.");
       const response = await fetch("/api/workspace/documents", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -218,10 +232,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result: unknown = await response.json();
         throw new Error(readApiError(result, "Құжат Supabase-тан жойылмады."));
       }
-    } catch (error) {
-      notify(error instanceof Error ? error.message : "Құжат Supabase-тан жойылмады.");
-    }
-  }, [notify, scopeId]);
+  }, [scopeId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -231,33 +242,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = locale === "ru" ? "ru" : "kk";
   }, [locale]);
 
-  const addProject = useCallback((project: Omit<Project, "id" | "createdAt">) => {
+  const addProject = useCallback(async (project: Omit<Project, "id" | "createdAt">) => {
     if (!hydrated) throw new Error("Сақталған жобалар әлі жүктеліп жатыр.");
+    if (mutationPending.current) throw new Error("Алдыңғы сақтау аяқталғанша күтіңіз.");
+    mutationPending.current = true;
     const saved: Project = { ...project, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-    if (commitProjects([saved, ...projects])) {
-      void syncRemoteProject(saved);
-      return saved;
-    }
-    throw new Error("Жоба сақталмады.");
-  }, [commitProjects, hydrated, projects, syncRemoteProject]);
+    try {
+      const confirmed = await syncRemoteProject(saved);
+      if (currentScope.current === scopeId) commitProjects([confirmed, ...projectsRef.current]);
+      return confirmed;
+    } finally { mutationPending.current = false; }
+  }, [commitProjects, hydrated, scopeId, syncRemoteProject]);
 
   const updateProject = useCallback(
-    (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>) => {
-      const next = projects.map((project) => (project.id === id ? { ...project, ...updates } : project));
-      if (!commitProjects(next)) return false;
-      const updated = next.find((project) => project.id === id);
-      if (updated) void syncRemoteProject(updated);
-      return true;
+    async (id: string, updates: Partial<Pick<Project, "title" | "subject" | "form" | "sections" | "document">>, expectedUpdatedAt?: string) => {
+      if (mutationPending.current) throw new Error("Алдыңғы сақтау аяқталғанша күтіңіз.");
+      const original = projectsRef.current.find(project=>project.id===id);
+      if (!original) throw new Error("Жоба табылмады.");
+      mutationPending.current = true;
+      try {
+        const updated = {...original, ...updates, updatedAt: expectedUpdatedAt};
+        const confirmed = await syncRemoteProject(updated);
+        if (currentScope.current === scopeId) commitProjects(projectsRef.current.map(project=>project.id===id?confirmed:project));
+        return confirmed;
+      } finally { mutationPending.current = false; }
     },
-    [projects, commitProjects, syncRemoteProject],
+    [scopeId, commitProjects, syncRemoteProject],
   );
 
-  const deleteProject = useCallback((id: string) => {
-    const exists = projects.some((project) => project.id === id);
-    if (!commitProjects(projects.filter((project) => project.id !== id))) return false;
-    if (exists) void deleteRemoteProject(id);
-    return true;
-  }, [projects, commitProjects, deleteRemoteProject]);
+  const deleteProject = useCallback(async (id: string) => {
+    if (mutationPending.current) throw new Error("Алдыңғы әрекет аяқталғанша күтіңіз.");
+    mutationPending.current = true;
+    try {
+      await deleteRemoteProject(id);
+      if (currentScope.current === scopeId) commitProjects(projectsRef.current.filter(project=>project.id!==id));
+      return true;
+    } finally { mutationPending.current = false; }
+  }, [scopeId, commitProjects, deleteRemoteProject]);
 
   const setTheme = useCallback((value: "light" | "dark") => {
     try {
@@ -341,7 +362,8 @@ function isProject(value: unknown): value is Project {
     typeof project.title === "string" &&
     typeof project.subject === "string" &&
     typeof project.createdAt === "string" &&
-    ["ҚМЖ", "Ашық сабақ", "Презентация", "Тапсырма", "Тест", "Сұрақтар"].includes(project.type || "") &&
+    (project.updatedAt === undefined || typeof project.updatedAt === "string") &&
+    ["ҚМЖ", "Ашық сабақ", "Презентация", "Тапсырма", "Тест", "Сұрақтар", "Ойын"].includes(project.type || "") &&
     !!project.form &&
     typeof project.form === "object" &&
     Object.values(project.form).every((field) => typeof field === "string") &&
@@ -354,7 +376,8 @@ function isProject(value: unknown): value is Project {
     (project.document === undefined ||
       lessonPlanDocumentSchema.safeParse(project.document).success ||
       openLessonDocumentSchema.safeParse(project.document).success ||
-      quizDocumentSchema.safeParse(project.document).success);
+      quizDocumentSchema.safeParse(project.document).success ||
+      gameDocumentSchema.safeParse(project.document).success);
 }
 
 function readApiError(value: unknown, fallback: string) {
@@ -363,7 +386,7 @@ function readApiError(value: unknown, fallback: string) {
     : fallback;
 }
 
-function isLocaleResponse(value: unknown): value is { profile: { locale: Locale } } {
+function isLocaleResponse(value: unknown): value is { profile: { locale: Locale; theme?: unknown; full_name?: unknown } } {
   if (!value || typeof value !== "object" || !("profile" in value) || !value.profile || typeof value.profile !== "object") return false;
   return "locale" in value.profile && (value.profile.locale === "kk" || value.profile.locale === "ru");
 }
@@ -382,6 +405,7 @@ function parseRemoteProjects(value: unknown) {
       subject: "subject" in row ? row.subject : undefined,
       type: "document_type" in row ? row.document_type : undefined,
       createdAt: "created_at" in row ? row.created_at : undefined,
+      updatedAt: "updated_at" in row ? row.updated_at : undefined,
       form: "form" in content ? content.form : undefined,
       sections: "sections" in content ? content.sections : undefined,
       document: "document" in content && content.document !== null ? content.document : undefined,

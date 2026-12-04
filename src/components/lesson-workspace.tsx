@@ -1,10 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, Clock3, Save, Sparkles } from "lucide-react";
+import { CalendarDays, Clock3, Save, Sparkles, Undo2, Redo2, Plus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import DocumentViewer from "@/components/document-viewer";
 import SourceMaterialInput from "@/components/source-material-input";
@@ -32,15 +31,22 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
     ? (locale === "ru" ? "Учитель проводит открытый урок в современном классе" : "Мұғалім заманауи сыныпта ашық сабақ өткізіп жатыр")
     : (locale === "ru" ? "Рабочее место учителя для планирования урока" : "Сабақ жоспарын дайындап отырған мұғалімнің жұмыс орны");
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
-  const [form, setForm] = useState<Record<string, string>>(() => initialForm(teacherName, isOpenLesson));
+  const [form, setForm] = useState<Record<string, string>>(() => ({ ...initialForm(teacherName, isOpenLesson), topic: searchParams.get("topic")?.slice(0, 180) || "" }));
   const [document, setDocument] = useState<LessonDocument | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const documentVersion = useRef<string | undefined>(undefined);
+  const loadedEdit = useRef<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [generationError, setGenerationError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const [past, setPast] = useState<LessonDocument[]>([]);
+  const [future, setFuture] = useState<LessonDocument[]>([]);
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
     if (!hydrated) return;
     if (!editId) return;
+    if (loadedEdit.current === editId) return;
     if (!existing) {
       notify("Бұл жоба табылмады немесе жойылған.");
       return;
@@ -50,6 +56,8 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       return;
     }
     queueMicrotask(() => {
+      loadedEdit.current = editId;
+      documentVersion.current = existing.updatedAt;
       setForm({ ...initialForm(teacherName, isOpenLesson), ...existing.form });
       setDocument(
         existing.document?.documentType === (isOpenLesson ? "Ашық сабақ" : "ҚМЖ")
@@ -69,12 +77,15 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending.current) return;
+    pending.current = new AbortController();
     setGenerating(true);
     setGenerationError("");
     try {
       if (isOpenLesson) openLessonFormSchema.parse(form);
       else lessonFormSchema.parse(form);
       const response = await fetch("/api/ai/lesson-plan", {
+        signal: pending.current.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: isOpenLesson ? "Ашық сабақ" : "ҚМЖ", form }),
@@ -93,8 +104,10 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         ? openLessonDocumentSchema.parse(data.document)
         : lessonPlanDocumentSchema.parse(data.document);
       setDocument(result);
+      setPast([]);
+      setFuture([]);
       setSavedId(editId && existing ? existing.id : null);
-      notify("OPEN LESSON AI жоспарды дайындады. Өңдеп, жобаңызға сақтаңыз.");
+      notify("UstazLab жоспарды дайындады. Өңдеп, жобаңызға сақтаңыз.");
     } catch (error) {
       const message = error && typeof error === "object" && "issues" in error && Array.isArray(error.issues)
         ? error.issues[0]?.message
@@ -103,11 +116,13 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       setGenerationError(errorMessage);
       notify(errorMessage);
     } finally {
+      pending.current = null;
       setGenerating(false);
     }
   }
 
   function updateStage(index: number, field: "title" | "teacherAction" | "studentAction" | "assessment" | "resources" | "minutes", value: string) {
+    remember();
     setDocument((current) => current ? {
       ...current,
       stages: current.stages.map((stage, stageIndex) => stageIndex === index
@@ -116,7 +131,25 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
     } : current);
   }
 
-  function save() {
+  function remember() {
+    if (document) setPast(current => [...current, document].slice(-50));
+    setFuture([]);
+  }
+  function undo() {
+    const previous = past.at(-1);
+    if (!previous || !document) return;
+    setFuture(current => [document, ...current]);
+    setPast(current => current.slice(0, -1));
+    setDocument(previous);
+  }
+  function redo() {
+    if (!future[0] || !document) return;
+    setPast(current => [...current, document]);
+    setDocument(future[0]);
+    setFuture(current => current.slice(1));
+  }
+
+  async function save(asCopy = false) {
     if (!document) {
       notify("Алдымен жоспар құрыңыз.");
       return;
@@ -125,17 +158,24 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
       notify(`Кезеңдердің уақыты ${stageMinutes} минут. Жалпы ұзақтығы ${document.duration} минут болуы керек.`);
       return;
     }
+    const validated = document.documentType === "ҚМЖ" ? lessonPlanDocumentSchema.safeParse(document) : openLessonDocumentSchema.safeParse(document);
+    if (!validated.success) {
+      notify(locale === "ru" ? "Заполните все поля этапов и укажите корректное время." : "Кезең өрістерін толтырып, уақытты дұрыс көрсетіңіз.");
+      return;
+    }
     const sections: ProjectSection[] = document.stages.map((stage) => ({
       title: `${stage.title} (${stage.minutes} мин)`,
       content: `Мұғалім: ${stage.teacherAction}\nОқушы: ${stage.studentAction}\nБағалау: ${stage.assessment}\nРесурстар: ${stage.resources}`,
     }));
     try {
-      if (savedId) {
-        if (updateProject(savedId, { title: document.title, subject: document.subject, form: { ...form }, sections, document })) {
+      if (savedId && !asCopy) {
+        const confirmed = await updateProject(savedId, { title: document.title, subject: document.subject, form: { ...form }, sections, document }, documentVersion.current);
+        documentVersion.current = confirmed.updatedAt;
+        if (confirmed) {
           notify("Өзгерістер жобаға сақталды.");
         }
       } else {
-        const saved = addProject({
+        const saved = await addProject({
           title: document.title,
           subject: document.subject,
           type: document.documentType,
@@ -144,6 +184,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
           document,
         });
         setSavedId(saved.id);
+        documentVersion.current = saved.updatedAt;
         notify("Жоспар «Менің жобаларым» бөліміне сақталды.");
       }
     } catch (error) {
@@ -179,7 +220,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-navy">{title}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-          Жоспар OPEN LESSON AI арқылы сабақ мәліметтері мен қосылған дереккөзге сүйеніп құрылады. Дайын материалды өңдеп, DOCX немесе PDF түрінде сақтаңыз.
+          Жоспар UstazLab арқылы сабақ мәліметтері мен қосылған дереккөзге сүйеніп құрылады. Дайын материалды өңдеп, DOCX немесе PDF түрінде сақтаңыз.
         </p>
       </section>
 
@@ -257,10 +298,10 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
           <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-70">
             <Sparkles size={17} /> {generating ? "Жоспар құрылып жатыр..." : title}
           </button>
+          {generating && <button type="button" className="ul-button ul-button-secondary w-full" onClick={() => pending.current?.abort()}>{locale === "ru" ? "Остановить генерацию" : "Генерацияны тоқтату"}</button>}
           {generationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm leading-5 text-rose-800">{generationError}</p>}
           <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл жоспар OPEN LESSON AI арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
-            <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
+            {locale === "ru" ? "AI подготовит черновик. Проверьте факты, учебные цели и содержание перед уроком." : "AI алғашқы нұсқаны дайындайды. Сабақ алдында деректерді, оқу мақсаттары мен мазмұнды тексеріңіз."}
           </p>
         </form>
 
@@ -276,7 +317,7 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
                   className="object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#17281c]/55 via-transparent to-transparent" />
-                <div className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/60 bg-white/85 text-[#244B36] shadow-lg backdrop-blur-md">
+                <div className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/60 bg-white/85 text-[#315BD6] shadow-lg backdrop-blur-md">
                   <CalendarDays size={19} />
                 </div>
               </div>
@@ -293,19 +334,21 @@ export default function LessonWorkspace({ route }: { route: WorkspaceRoute }) {
                     <Clock3 size={13} /> Кезеңдер: {stageMinutes} / {document.duration} минут
                   </p>
                 </div>
-                <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"><Save size={15} /> Сақтау</button>
+                <button type="button" onClick={() => void save()} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800"><Save size={15} /> Сақтау</button>
               </div>
               <DocumentViewer document={document} />
               <section className="dashboard-card space-y-4 p-4 sm:p-5 no-print">
+                <div className="flex flex-wrap gap-2"><button className="ul-icon-button disabled:opacity-30" onClick={undo} disabled={!past.length} aria-label="Undo"><Undo2 size={18} /></button><button className="ul-icon-button disabled:opacity-30" onClick={redo} disabled={!future.length} aria-label="Redo"><Redo2 size={18} /></button><button className="ul-button ul-button-secondary" disabled={document.stages.length >= 16} onClick={() => { remember(); setDocument(current => current ? { ...current, stages: [...current.stages, { phase: "Сабақтың ортасы", title: locale === "ru" ? "Новый этап" : "Жаңа кезең", minutes: 1, teacherAction: "", studentAction: "", assessment: "", resources: "" }] } : current); }}><Plus size={16} />{locale === "ru" ? "Добавить этап" : "Кезең қосу"}</button></div>
                 <div>
                   <h3 className="font-bold text-navy">Сабақ кезеңдерін өңдеу</h3>
                   <p className="mt-1 text-xs text-slate-500">Өңдеген соң PDF/DOCX жүктеу немесе сақтауды басыңыз. Уақыт қосындысы жалпы ұзақтыққа тең болуы керек.</p>
                 </div>
                 {document.stages.map((stage, index) => (
-                  <article key={`${stage.title}-${index}`} className="rounded-xl border border-slate-200 p-3 sm:p-4">
+                  <article key={index} className="rounded-xl border border-slate-200 p-3 sm:p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-emerald-800">{stage.phase}</p>
+                      <select aria-label={locale === "ru" ? "Фаза урока" : "Сабақ фазасы"} value={stage.phase} onChange={event => { const phase = event.target.value as typeof stage.phase; remember(); setDocument(current => current ? { ...current, stages: current.stages.map((item, i) => i === index ? { ...item, phase } : item) } : current); }} className="ul-input max-w-full">{["Сабақтың басы", "Сабақтың ортасы", "Сабақтың соңы"].map(phase => <option key={phase}>{phase}</option>)}</select>
                       <div className="flex items-center gap-2">
+                        <button type="button" disabled={document.stages.length <= 5} className="ul-icon-button disabled:opacity-30" aria-label={locale === "ru" ? "Удалить этап" : "Кезеңді жою"} onClick={() => { remember(); setDocument(current => current ? { ...current, stages: current.stages.filter((_, i) => i !== index) } : current); }}><Trash2 size={15} /></button>
                         <label htmlFor={`stage-minutes-${index}`} className="text-xs text-slate-500">Минут</label>
                         <input id={`stage-minutes-${index}`} type="number" min={0} max={document.duration} value={stage.minutes} onChange={(event) => updateStage(index, "minutes", event.target.value)} className="w-16 rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
                       </div>

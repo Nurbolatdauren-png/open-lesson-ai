@@ -1,12 +1,13 @@
+import { generateStructured } from "@/lib/ai/structured-output";
 import { z } from "zod";
 import { getAiSystemInstruction, getProfileLocale } from "@/lib/ai/prompts";
 import {
-  createLareperCompletion,
+  createLareperCompletionWithMetadata,
   getAiRuntimeStatus,
   lareperErrorMessage,
   LareperError,
 } from "@/lib/ai/lareper";
-import { startAiUsage } from "@/lib/ai/rate-limit";
+import { getAiUsageClient, startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 import { createUserNotification } from "@/lib/supabase/notifications";
@@ -88,16 +89,23 @@ export async function POST(request: Request) {
     const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", type, { count });
 
     try {
-      const text = await createLareperCompletion([
-        { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks", locale) },
-        { role: "user", content: promptFor(type, form, count, locale) },
-      ], { json: true, maxTokens: 8192, temperature: 0.3 });
-      if (!text) throw new Error("Lareper бос жауап қайтарды.");
-      const output = outputSchema.parse(JSON.parse(text));
-      if (output.sections.length !== count) {
-        throw new Error(`Күтілгені ${count}, алынғаны ${output.sections.length} материал.`);
-      }
-      const { error: logError } = await supabase
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]);
+      const output = await generateStructured({
+        schema: outputSchema,
+        signal,
+        complete: (repair, signal) => createLareperCompletionWithMetadata([
+          { role: "system", content: getAiSystemInstruction(type === "presentation" ? "presentation" : "tasks", locale) },
+          { role: "user", content: promptFor(type, form, count, locale) },
+          ...(repair ? [{ role: "user" as const, content: "Return a complete valid JSON object with exactly the requested number of unique sections. Follow the specified schema." }] : []),
+        ], { json: true, maxTokens: 8192, temperature: 0.3, signal }),
+        validate: (value) => {
+          if (value.sections.length !== count || new Set(value.sections.map((section) => section.title.trim().toLocaleLowerCase())).size !== count) {
+            throw new Error("Invalid section count or duplicate titles.");
+          }
+          return value;
+        },
+      });
+      const { error: logError } = await getAiUsageClient()
         .from("ai_usage_logs")
         .update({
           status: "complete",
@@ -117,7 +125,7 @@ export async function POST(request: Request) {
       });
       return Response.json(output);
     } catch (error) {
-      await supabase
+      await getAiUsageClient()
         .from("ai_usage_logs")
         .update({ status: "failed" })
         .eq("id", usage.id)

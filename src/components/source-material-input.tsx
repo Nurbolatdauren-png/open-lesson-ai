@@ -24,6 +24,10 @@ export default function SourceMaterialInput({
 
   async function handleUpload(file: File | undefined) {
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024 || file.size === 0) {
+      notify("Файл бос немесе өлшемі 4 МБ-тан үлкен.");
+      return;
+    }
     if (!/\.(docx|pdf)$/i.test(file.name)) {
       notify("DOCX немесе PDF пішіміндегі файлды таңдаңыз.");
       return;
@@ -57,7 +61,7 @@ export default function SourceMaterialInput({
     <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <label htmlFor="source-material" className="block text-sm font-bold text-slate-800">{label}</label>
+          <span className="block text-sm font-bold text-slate-800">{label}</span>
           <p className="mt-1 text-xs leading-5 text-slate-500">DOCX/PDF жүктеңіз немесе мәтінді енгізіңіз. Жоспардағы нақты дерек осы материалдан алынады.</p>
         </div>
         <FileText size={18} className="mt-0.5 shrink-0 text-emerald-700" />
@@ -81,6 +85,7 @@ export default function SourceMaterialInput({
         {sourceName && <span className="max-w-full truncate text-xs text-slate-500">{sourceName}</span>}
       </div>
       <textarea
+        aria-label={label}
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
         maxLength={50_000}

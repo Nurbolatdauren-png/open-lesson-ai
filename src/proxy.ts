@@ -11,6 +11,10 @@ const publicPages = new Set([
   "/forgot-password",
   "/reset-password",
   "/auth/callback",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/manifest.webmanifest",
+  "/api/health",
 ]);
 
 function isPublicQuizApi(pathname: string) {
@@ -21,7 +25,7 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (
     publicPages.has(pathname) ||
-    pathname.startsWith("/join/") ||
+    pathname.startsWith("/join/") || pathname === "/games" || pathname.startsWith("/games/") || pathname === "/arena" ||
     isPublicQuizApi(pathname)
   ) {
     return NextResponse.next();
@@ -100,6 +104,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 

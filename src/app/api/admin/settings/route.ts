@@ -22,10 +22,10 @@ export async function GET() {
     const value = data?.value;
     const settings = value && typeof value === "object" && !Array.isArray(value)
       ? {
-          siteName: "siteName" in value && typeof value.siteName === "string" ? value.siteName : "OPEN LESSON AI",
+          siteName: "siteName" in value && typeof value.siteName === "string" ? value.siteName : "UstazLab",
           platformInfo: "platformInfo" in value && typeof value.platformInfo === "string" ? value.platformInfo : "Қазақстан мұғалімдеріне арналған AI білім беру платформасы.",
         }
-      : { siteName: "OPEN LESSON AI", platformInfo: "Қазақстан мұғалімдеріне арналған AI білім беру платформасы." };
+      : { siteName: "UstazLab", platformInfo: "Қазақстан мұғалімдеріне арналған AI білім беру платформасы." };
     return Response.json({ settings, updatedAt: data?.updated_at || null, role });
   } catch (error) {
     return errorResponse(error);

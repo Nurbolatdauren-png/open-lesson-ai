@@ -13,7 +13,7 @@ import {
   LareperError,
   type AiMessage,
 } from "@/lib/ai/lareper";
-import { startAiUsage } from "@/lib/ai/rate-limit";
+import { getAiUsageClient, startAiUsage } from "@/lib/ai/rate-limit";
 import { ApiError, errorResponse, requireTeacher } from "@/lib/supabase/auth";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 import { createUserNotification } from "@/lib/supabase/notifications";
@@ -137,11 +137,13 @@ export async function POST(request: Request) {
     const usage = await startAiUsage(supabase, user.id, aiStatus.model || "unknown", operation, { type });
 
     try {
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]);
       const messages: AiMessage[] = [
         { role: "system", content: getAiSystemInstruction(type === "ҚМЖ" ? "lesson_plan" : "open_lesson", locale) },
         { role: "user", content: buildPrompt(type, normalizedForm, duration, locale) },
       ];
       let completion = await createLareperCompletionWithMetadata(messages, {
+        signal,
         json: true,
         maxTokens: 8192,
         temperature: 0.3,
@@ -160,7 +162,8 @@ export async function POST(request: Request) {
             { role: "user", content: repairPrompt(error, completion.finishReason, locale) },
           );
           completion = await createLareperCompletionWithMetadata(messages, {
-            json: true,
+            signal,
+        json: true,
             maxTokens: 8192,
             temperature: 0.2,
           });
@@ -213,7 +216,7 @@ export async function POST(request: Request) {
         });
       }
 
-      const { error: logError } = await supabase
+      const { error: logError } = await getAiUsageClient()
         .from("ai_usage_logs")
         .update({
           status: "complete",
@@ -232,7 +235,7 @@ export async function POST(request: Request) {
       });
       return Response.json({ document });
     } catch (error) {
-      await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
+      await getAiUsageClient().from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id).eq("teacher_id", user.id);
       await createUserNotification(supabase, {
         userId: user.id,
         kind: "ai_error",

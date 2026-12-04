@@ -1,3 +1,4 @@
+import { extractJsonObject as extractStructuredJson } from "./structured-output";
 import { z } from "zod";
 
 const stageSchema = z.object({
@@ -31,35 +32,6 @@ export class LessonOutputProblem extends Error {
   }
 }
 
-function extractJsonObject(text: string) {
-  let candidate = text.trim().replace(/^\uFEFF/, "");
-  const fenced = candidate.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  if (fenced?.[1]) candidate = fenced[1].trim();
-
-  const start = candidate.indexOf("{");
-  if (start < 0) throw new LessonOutputProblem("json", ["$: JSON объект табылмады"]);
-
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < candidate.length; index += 1) {
-    const character = candidate[index];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (character === "\\") escaped = true;
-      else if (character === "\"") inString = false;
-      continue;
-    }
-    if (character === "\"") inString = true;
-    else if (character === "{") depth += 1;
-    else if (character === "}") {
-      depth -= 1;
-      if (depth === 0) return candidate.slice(start, index + 1);
-    }
-  }
-  throw new LessonOutputProblem("json", ["$: JSON объект толық емес немесе жабылмаған"]);
-}
-
 function qualityProblems(stages: z.infer<typeof stageSchema>[], duration: number) {
   const errors: string[] = [];
   if (stages.reduce((sum, stage) => sum + stage.minutes, 0) !== duration) {
@@ -86,7 +58,7 @@ export function validateLessonPlanOutput(
   }
   let value: unknown;
   try {
-    value = JSON.parse(extractJsonObject(content));
+    value = JSON.parse(extractStructuredJson(content));
   } catch (error) {
     if (error instanceof LessonOutputProblem) throw error;
     throw new LessonOutputProblem("json", ["$: жауап жарамды JSON емес"]);

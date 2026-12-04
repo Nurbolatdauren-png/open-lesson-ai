@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Clipboard, Download, FileDown, FileText, LoaderCircle, Presentation, Printer, Save, Sparkles } from "lucide-react";
 import { useApp } from "@/components/app-provider";
@@ -15,24 +14,36 @@ export default function GeneratorPage({ route }: { route: string }) {
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
   const existing = useMemo(() => projects.find((project) => project.id === editId), [projects, editId]);
-  const [form, setForm] = useState<Record<string, string>>({});
+  const defaults = useMemo(() => Object.fromEntries((config?.fields || []).map(field => [field.name,
+    field.type === "select" ? field.options?.[0] || "" : field.type === "number"
+      ? field.name === "slideCount" ? "8" : field.name === "duration" ? "45" : field.name === "count" ? (route === "quiz" ? "8" : "6") : ""
+      : "",
+  ])), [config, route]);
+  const [form, setForm] = useState<Record<string, string>>(() => ({...defaults}));
   const [sections, setSections] = useState<ProjectSection[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const documentVersion = useRef<string | undefined>(undefined);
+  const loadedEdit = useRef<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const pdfRef = useRef<HTMLDivElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
     if (!hydrated) return;
     if (!editId) return;
+    if (loadedEdit.current === editId) return;
     queueMicrotask(() => {
       if (existing) {
-        setForm(existing.form);
+        loadedEdit.current = editId;
+        documentVersion.current = existing.updatedAt;
+        setForm({...defaults, ...existing.form});
         setSections(existing.sections.map((section) => ({ ...section })));
         setSavedId(existing.id);
       } else notify("Бұл жоба табылмады немесе жойылған.");
     });
-  }, [hydrated, editId, existing, notify]);
+  }, [hydrated, editId, existing, notify, defaults]);
 
   if (!config) return null;
 
@@ -43,9 +54,12 @@ export default function GeneratorPage({ route }: { route: string }) {
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending.current) return;
+    pending.current = new AbortController();
     setGenerating(true);
     try {
       const response = await fetch("/api/ai/generate", {
+        signal: pending.current.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: route, form }),
@@ -78,11 +92,12 @@ export default function GeneratorPage({ route }: { route: string }) {
       if (!generated.length) throw new Error("Нәтиже құрастырылмады.");
       setSections(generated);
       setSavedId(null);
-      notify("OPEN LESSON AI материалды дайындады. Қажет болса, өңдеп сақтаңыз.");
+      notify("UstazLab материалды дайындады. Қажет болса, өңдеп сақтаңыз.");
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Материал жасау кезінде қате пайда болды.");
+      notify(error instanceof Error && error.name === "AbortError" ? "Генерация тоқтатылды." : error instanceof Error ? error.message : "Материал жасау кезінде қате пайда болды.");
     } finally {
       setGenerating(false);
+      pending.current = null;
     }
   }
 
@@ -96,21 +111,22 @@ export default function GeneratorPage({ route }: { route: string }) {
       value.content.trim().length > 0;
   }
 
-  function handleSave() {
+  async function handleSave(asCopy = false) {
     if (!sections.length) {
       notify("Алдымен материалды жасаңыз.");
       return;
     }
-    if (savedId) {
-      if (updateProject(savedId, { title: projectTitle, subject, form: { ...form }, sections })) notify("Өзгерістер жобаға сақталды.");
+    try { if (savedId && !asCopy) {
+      const confirmed = await updateProject(savedId, { title: projectTitle, subject, form: { ...form }, sections }, documentVersion.current);
+      documentVersion.current = confirmed.updatedAt;
+      notify("Өзгерістер жобаға сақталды.");
     } else {
-      try {
-        const saved = addProject({ title: projectTitle, subject, type: config.type, form: { ...form }, sections });
+        const saved = await addProject({ title: projectTitle, subject, type: config.type, form: { ...form }, sections });
         setSavedId(saved.id);
+        documentVersion.current = saved.updatedAt;
         notify("Жоба «Менің жобаларым» бөліміне сақталды.");
-      } catch {
-        notify("Жобаны сақтау мүмкін болмады. Браузер жадын тексеріңіз.");
-      }
+    } } catch (error) {
+      notify(error instanceof Error ? error.message : "Жобаны сақтау мүмкін болмады.");
     }
   }
 
@@ -202,7 +218,7 @@ export default function GeneratorPage({ route }: { route: string }) {
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-purple-100 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700">
-            <Sparkles size={14} /> OPEN LESSON AI · Өңдеуге болатын материал
+            <Sparkles size={14} /> UstazLab · Өңдеуге болатын материал
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-navy">{config.title}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">{config.description}</p>
@@ -253,13 +269,13 @@ export default function GeneratorPage({ route }: { route: string }) {
               )}
             </label>
           ))}
-          <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#244B36] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A3928] disabled:cursor-wait disabled:opacity-70">
+          <button type="submit" disabled={generating} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#315BD6] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#254BC0] disabled:cursor-wait disabled:opacity-70">
             {generating ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
             {generating ? "Дайындалып жатыр..." : config.title}
           </button>
+          {generating && <button type="button" className="ul-button ul-button-secondary w-full" onClick={() => pending.current?.abort()}>Генерацияны тоқтату</button>}
           <p className="text-center text-[11px] leading-5 text-slate-500">
-            Бұл материал OPEN LESSON AI арқылы серверде жасалады. Қолдану үшін мұғалім аккаунтына кіріп, Supabase миграциясын орындаңыз; API кілті серверде сақталады.{" "}
-            <Link href="/ai-chat" target="_blank" rel="noreferrer" className="font-semibold text-[#244b36] underline">Аккаунтқа кіру</Link>
+            AI алғашқы нұсқаны дайындайды. Материалды сабақта қолданар алдында деректерді, жауаптар мен оқу мақсаттарын тексеріңіз.
           </p>
         </form>
 
@@ -278,10 +294,10 @@ export default function GeneratorPage({ route }: { route: string }) {
                   <h2 className="mt-1 text-lg font-bold text-navy">{projectTitle}</h2>
                 </div>
                 <div className="flex flex-wrap gap-2 no-print">
-                  <button type="button" onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-xs font-bold text-white hover:bg-purple-700"><Save size={14} /> Сақтау</button>
+                  <button type="button" onClick={() => void handleSave()} className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-2 text-xs font-bold text-white hover:bg-purple-700"><Save size={14} /> Сақтау</button>
                   <button type="button" onClick={handleCopy} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Clipboard size={14} /> Көшіру</button>
                   <button type="button" disabled={exporting} onClick={downloadDocx} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"><Download size={14} /> DOCX</button>
-                  {route === "presentation" && <button type="button" disabled={exporting} onClick={downloadPptx} className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6CEC0] px-3 py-2 text-xs font-semibold text-[#244B36] hover:bg-[#EDF1E9] disabled:opacity-60"><Presentation size={14} /> PPTX</button>}
+                  {route === "presentation" && <button type="button" disabled={exporting} onClick={downloadPptx} className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6CEC0] px-3 py-2 text-xs font-semibold text-[#315BD6] hover:bg-[#EDF2FF] disabled:opacity-60"><Presentation size={14} /> PPTX</button>}
                   <button type="button" disabled={exporting} onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60"><FileDown size={14} /> PDF</button>
                   <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Printer size={14} /> Басып шығару</button>
                 </div>

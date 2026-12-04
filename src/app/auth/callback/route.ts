@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 const otpTypes = new Set<EmailOtpType>([
   "signup",
@@ -10,10 +11,6 @@ const otpTypes = new Set<EmailOtpType>([
   "email_change",
   "email",
 ]);
-
-function safeNextPath(value: string | null) {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
-}
 
 export async function GET(request: NextRequest) {
   const supabase = await getSupabaseServerClient();

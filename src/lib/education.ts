@@ -167,6 +167,7 @@ export const questionTypes = [
 export const quizDifficulty = ["Жеңіл", "Орташа", "Күрделі", "Аралас"] as const;
 
 export const quizSetupSchema = z.object({
+  generationMode: z.enum(["source", "topic"]).default("source"),
   title: requiredText("Тест атауы", 160),
   subject: requiredText("Пән", 100),
   grade: requiredText("Сынып", 20),

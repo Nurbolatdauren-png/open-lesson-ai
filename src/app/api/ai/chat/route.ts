@@ -10,7 +10,7 @@ import {
   readLareperStream,
 } from "@/lib/ai/lareper";
 import { getAiSystemInstruction, getProfileLocale } from "@/lib/ai/prompts";
-import { startAiUsage } from "@/lib/ai/rate-limit";
+import { getAiUsageClient, startAiUsage } from "@/lib/ai/rate-limit";
 import { logSafeError } from "@/lib/supabase/diagnostics";
 import { createUserNotification } from "@/lib/supabase/notifications";
 
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       metadata: { mode },
     }).select("id").single();
     if (userMessageError || !userMessage) {
-      await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
+      await getAiUsageClient().from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
       throw new ApiError("Хабарламаны сақтау мүмкін болмады.", 503);
     }
 
@@ -121,7 +121,7 @@ export async function POST(request: Request) {
       clearTimeout(streamTimeout);
       request.signal.removeEventListener("abort", onAbort);
       await supabase.from("ai_messages").update({ status: "failed" }).eq("id", userMessage.id).eq("teacher_id", user.id);
-      await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
+      await getAiUsageClient().from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
       await createUserNotification(supabase, {
         userId: user.id,
         kind: "ai_error",
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
             controller.enqueue(encoder.encode(sse("token", { text })));
           }
           if (cancelled || abortController.signal.aborted) {
-            await supabase.from("ai_usage_logs").update({ status: "cancelled" }).eq("id", usage.id);
+            await getAiUsageClient().from("ai_usage_logs").update({ status: "cancelled" }).eq("id", usage.id);
             return;
           }
           if (!responseText.trim()) throw new Error("Lareper бос жауап қайтарды.");
@@ -171,14 +171,14 @@ export async function POST(request: Request) {
           if (saveError) throw new Error("AI жауабы жасалды, бірақ Supabase-та сақталмады.");
 
           await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversation).eq("teacher_id", user.id);
-          await supabase.from("ai_usage_logs").update({
+          await getAiUsageClient().from("ai_usage_logs").update({
             status: "complete",
             usage_metadata: { mode, responseCharacters: responseText.length },
           }).eq("id", usage.id);
           controller.enqueue(encoder.encode(sse("done", { conversationId: conversation })));
           controller.close();
         } catch (error) {
-          await supabase.from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
+          await getAiUsageClient().from("ai_usage_logs").update({ status: "failed" }).eq("id", usage.id);
           await createUserNotification(supabase, {
             userId: user.id,
             kind: "ai_error",

@@ -24,7 +24,7 @@ function addFooter(pptx: PptxGenJS, slide: PptxGenJS.Slide, number: number, tota
     h: 0,
     line: { color: "E4E7E0", width: 1 },
   });
-  slide.addText("OPEN LESSON AI", {
+  slide.addText("UstazLab", {
     x: 0.66,
     y: 7.09,
     w: 2.4,
@@ -264,7 +264,7 @@ export async function createPresentationPptx(input: PresentationInput) {
   if (!input.sections.length) throw new Error("Экспортқа арналған слайдтар жоқ.");
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
-  pptx.author = "OPEN LESSON AI";
+  pptx.author = "UstazLab";
   pptx.subject = input.subject;
   pptx.title = input.title;
   pptx.theme = {

@@ -35,14 +35,14 @@ function ProjectsContent() {
     }
   }
 
-  function duplicateProject(projectId: string) {
+  async function duplicateProject(projectId: string) {
     const project = projects.find((item) => item.id === projectId);
     if (!project) {
       notify("Көшіретін жоба табылмады.");
       return;
     }
     try {
-      addProject({
+      await addProject({
         title: `${project.title} (көшірме)`,
         subject: project.subject,
         type: project.type,
@@ -56,10 +56,11 @@ function ProjectsContent() {
     }
   }
 
-  function removeProject(projectId: string) {
+  async function removeProject(projectId: string) {
     const project = projects.find((item) => item.id === projectId);
     if (!project || !window.confirm(`«${project.title}» жобасын жоясыз ба?`)) return;
-    if (deleteProject(projectId)) notify("Жоба жойылды.");
+    try { if (await deleteProject(projectId)) notify("Жоба жойылды."); }
+    catch (error) { notify(error instanceof Error ? error.message : "Жоба жойылмады."); }
   }
 
   return (

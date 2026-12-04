@@ -13,7 +13,7 @@ export default function LanguageSwitcher() {
         type="button"
         onClick={() => setLocale("kk")}
         aria-pressed={locale === "kk"}
-        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B36] ${locale === "kk" ? "bg-[#244B36] text-white" : "text-slate-600 hover:bg-slate-100"}`}
+        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315BD6] ${locale === "kk" ? "bg-[#315BD6] text-white" : "text-slate-600 hover:bg-slate-100"}`}
       >
         KZ
       </button>
@@ -21,7 +21,7 @@ export default function LanguageSwitcher() {
         type="button"
         onClick={() => setLocale("ru")}
         aria-pressed={locale === "ru"}
-        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#244B36] ${locale === "ru" ? "bg-[#244B36] text-white" : "text-slate-600 hover:bg-slate-100"}`}
+        className={`rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315BD6] ${locale === "ru" ? "bg-[#315BD6] text-white" : "text-slate-600 hover:bg-slate-100"}`}
       >
         RU
       </button>
