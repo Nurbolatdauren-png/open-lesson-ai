@@ -3,6 +3,30 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export interface Database {
   public: {
     Tables: {
+      games: {
+        Row: {
+          id: string;
+          owner_id: string;
+          type: string;
+          title: string;
+          settings: Json;
+          words: Json;
+          is_public: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          type: string;
+          title: string;
+          settings?: Json;
+          words?: Json;
+          is_public?: boolean;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["games"]["Insert"]>;
+        Relationships: [];
+      };
       profiles: {
         Row: {
           id: string;

@@ -66,3 +66,19 @@ test("arena timeout gives no points and allows continuing", async({page})=>{
   await page.getByRole("button",{name:"Жалғастыру",exact:true}).click();
   await expect(page.getByRole("timer")).toHaveText("30 сек");
 });
+
+
+test("existing public game URLs remain available without sign-in", async ({ page, request }) => {
+  const words = await request.post("/api/games/words", { data: { type: "vowels-consonants", grade: 1, category: "??????", count: 5, exclude: [] } });
+  expect(words.status()).toBe(200);
+  expect((await words.json()).words).toHaveLength(5);
+  await page.goto("/games/vowels-consonants?count=5");
+  await expect(page.getByRole("group")).toBeVisible();
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.goto("/games/play/00000000-0000-4000-8000-000000000001");
+  await expect(page).not.toHaveURL(/\/login/);
+  expect((await request.get("/api/games/public/invalid")).status()).toBe(400);
+});
