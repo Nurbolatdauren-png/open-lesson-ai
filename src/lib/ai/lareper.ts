@@ -82,7 +82,7 @@ function getBaseUrl(selectedProvider: AiProvider) {
   } catch {
     throw new LareperConfigurationError("Lareper API base URL жарамсыз.");
   }
-  const expectedHost = selectedProvider === "openai" ? "lareper.store" : "api.lareper.store";
+  const expectedHost = selectedProvider === "openai" ? (url.hostname === "ai.ghostly.su" ? "ai.ghostly.su" : "lareper.store") : "api.lareper.store";
   if (url.protocol !== "https:" || url.hostname !== expectedHost || url.port || url.username || url.password || url.search || url.hash) {
     throw new LareperConfigurationError(`Lareper API үшін ресми https://${expectedHost} мекенжайын пайдаланыңыз.`);
   }
